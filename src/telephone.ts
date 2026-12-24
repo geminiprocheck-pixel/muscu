@@ -34,6 +34,9 @@ function note(frequence: number, duree: number, dans = 0) {
 
 export const bip = () => note(880, 0.12)
 
+/** Changement de phase d'un minuteur : aigu pour travailler, grave pour se reposer. */
+export const sonnerPhase = (travail: boolean) => note(travail ? 1320 : 590, 0.45)
+
 export function sonnerFin() {
   note(1175, 0.18)
   note(1568, 0.6, 0.22)
@@ -118,13 +121,13 @@ export function useInvite() {
 
 /** L'heure, rafraîchie chaque seconde. `cale` aligne les changements sur les secondes d'un compte à rebours. */
 export function useMaintenant(cale: number): number {
-  const [maintenant, setMaintenant] = useState(Date.now)
+  const [vu, setVu] = useState(() => ({ cale, heure: Date.now() }))
   const id = useRef(0)
   useEffect(() => {
     const tic = () => {
       clearTimeout(id.current)
       const t = Date.now()
-      setMaintenant(t)
+      setVu({ cale, heure: t })
       id.current = window.setTimeout(tic, 1000 - ((((t - cale) % 1000) + 1000) % 1000))
     }
     tic()
@@ -137,5 +140,6 @@ export function useMaintenant(cale: number): number {
       window.removeEventListener('pageshow', tic)
     }
   }, [cale])
-  return maintenant
+  // Un minuteur vient de changer : l'heure du dernier tic afficherait une seconde de trop.
+  return vu.cale === cale ? vu.heure : Date.now()
 }

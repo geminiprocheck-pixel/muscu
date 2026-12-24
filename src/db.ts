@@ -10,6 +10,8 @@ export const db = new Dexie('muscu') as Dexie & {
   /** Une ligne au plus : la séance en cours, réécrite à chaque action. */
   enCours: EntityTable<SeanceEnCours, 'id'>
   poids: EntityTable<Poids, 'date'>
+  /** Réglages et petits états, rangés par nom. */
+  reglages: EntityTable<{ cle: string; valeur: unknown }, 'cle'>
 }
 
 db.version(1).stores({
@@ -19,6 +21,11 @@ db.version(1).stores({
   enCours: 'id',
   poids: 'date',
 })
+
+db.version(2).stores({ reglages: 'cle' })
+
+export const lireReglage = async <T>(cle: string, defaut: T): Promise<T> =>
+  ((await db.reglages.get(cle))?.valeur as T | undefined) ?? defaut
 
 /** Date locale AAAA-MM-JJ (le format suédois est justement celui-là). */
 export const jourLocal = (d = new Date()) => d.toLocaleDateString('sv-SE')

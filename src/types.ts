@@ -132,6 +132,27 @@ export interface SeanceEnCours extends Seance {
   repos: Repos | null
 }
 
+/** Durées en secondes. */
+export type Reglage =
+  | { type: 'repos'; duree: number }
+  | { type: 'chrono' }
+  | { type: 'emom'; intervalle: number; tours: number; reps: number; exercice: string }
+  | { type: 'intervalles'; travail: number; repos: number; tours: number }
+  | { type: 'amrap'; duree: number }
+
+/** Minuteur de l'onglet dédié, indépendant du repos de la séance. */
+export interface Minuteur {
+  reglage: Reglage
+  /** Heure de départ. Une pause la décale d'autant : tout se calcule à partir d'elle. */
+  debut: number
+  /** Heure de la mise en pause, null si ça tourne. */
+  pause: number | null
+  /** Tours comptés à la main (AMRAP). */
+  tours: number
+  /** Temps ajouté ou retiré à la main, en ms (repos). */
+  ajout: number
+}
+
 export interface Poids {
   /** AAAA-MM-JJ */
   date: string

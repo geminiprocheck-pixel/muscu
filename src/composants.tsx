@@ -1,5 +1,6 @@
 import { liveQuery } from 'dexie'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { db, lireReglage } from './db'
 
 const TRACES = {
   moins: 'M5 12h14',
@@ -15,6 +16,8 @@ const TRACES = {
   reglages: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.5v5M9 13.5v5',
   partager: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
   echange: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7',
+  haltere: 'M4 9.5v5M7.5 7v10M16.5 7v10M20 9.5v5M7.5 12h9',
+  chrono: 'M12 9v4.5l3 1.8M9.5 3h5M12 5.5a8 8 0 1 0 .01 0z',
 }
 
 export function Icone({ nom }: { nom: keyof typeof TRACES }) {
@@ -97,15 +100,77 @@ export function Saisie(props: {
   )
 }
 
-/** Fin d'un minuteur. En `popover`, il passe au-dessus d'un panneau ouvert sans prendre le focus du clavier. */
-export function Flash({ fermer, children }: { fermer: () => void; children: ReactNode }) {
+/** Signal plein écran. En `popover`, il passe au-dessus d'un panneau ouvert sans prendre le focus du clavier. */
+export function Flash({ genre, fermer, children }: { genre: string; fermer: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => ref.current!.showPopover?.(), [])
   return (
-    <div ref={ref} popover="manual" className="flash" role="alert" onClick={fermer} onAnimationEnd={fermer}>
+    <div ref={ref} popover="manual" className={`flash ${genre}`} role="alert" onClick={fermer} onAnimationEnd={fermer}>
       {children}
     </div>
   )
+}
+
+/** Un réglage sur une ligne : nom, valeur, et deux gros boutons. */
+export function Compteur(props: {
+  nom: string
+  valeur: string
+  moins: (() => void) | false
+  plus: (() => void) | false
+  saisir?: () => void
+}) {
+  return (
+    <div className="compteur">
+      <span>{props.nom}</span>
+      <button onClick={props.moins || undefined} disabled={!props.moins} aria-label={`${props.nom} : moins`}>
+        <Icone nom="moins" />
+      </button>
+      {props.saisir ? (
+        <button className="compteur-valeur" onClick={props.saisir} aria-label={`${props.nom} : ${props.valeur}. Saisir`}>
+          {props.valeur}
+        </button>
+      ) : (
+        <output className="compteur-valeur">{props.valeur}</output>
+      )}
+      <button onClick={props.plus || undefined} disabled={!props.plus} aria-label={`${props.nom} : plus`}>
+        <Icone nom="plus" />
+      </button>
+    </div>
+  )
+}
+
+/** Un choix parmi quelques-uns, visibles d'un coup. */
+export function Segments<T extends string>(props: {
+  nom: string
+  options: [valeur: T, etiquette: string][]
+  valeur: T
+  choisir: (v: T) => void
+}) {
+  return (
+    <div className="segments" role="radiogroup" aria-label={props.nom}>
+      {props.options.map(([v, etiquette]) => (
+        <label key={v}>
+          <input type="radio" name={props.nom} checked={v === props.valeur} onChange={() => props.choisir(v)} />
+          {etiquette}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+/** Un réglage gardé dans la base. `undefined` pendant la lecture. */
+export function useReglage<T>(cle: string, defaut: T): [valeur: T | undefined, changer: (v: T) => void] {
+  const [valeur, setValeur] = useState<T>()
+  useEffect(() => {
+    lireReglage(cle, defaut).then(setValeur, () => setValeur(defaut))
+  }, [cle])
+  return [
+    valeur,
+    (v) => {
+      setValeur(v)
+      db.reglages.put({ cle, valeur: v }).catch(console.error)
+    },
+  ]
 }
 
 /** Lit la base et se met à jour quand elle change. `undefined` pendant le premier chargement. */

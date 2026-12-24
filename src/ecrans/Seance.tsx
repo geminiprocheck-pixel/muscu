@@ -42,6 +42,8 @@ interface Props {
   maintenant: number
   /** Messages à afficher sous l'en-tête (écran qui peut s'éteindre, enregistrement impossible). */
   avis: ReactNode
+  /** Vrai quand un EMOM, un Tabata ou un AMRAP donne déjà le rythme. */
+  sansRepos: boolean
   noter: (exercice: string, note: string) => void
   cloturer: () => void
   supprimer: () => void
@@ -64,7 +66,7 @@ const compter = (s: SeanceEnCours) => {
   return { faites: series.filter((x) => x.faite).length, total: series.length }
 }
 
-export function EcranSeance({ seance: s, agir, maintenant, avis, noter, cloturer, supprimer }: Props) {
+export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, noter, cloturer, supprimer }: Props) {
   // Série choisie à la main pour la corriger ou la préparer. Sinon, c'est la prochaine.
   const [choix, setChoix] = useState<Cible | null>(null)
   const [ouvert, setOuvert] = useState<'plan' | 'machine' | 'charge' | 'reps' | null>(null)
@@ -101,7 +103,10 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, noter, cloturer
   }
   const validerCible = (c: Cible) => {
     setChoix(null)
-    agir((x) => valider(x, c, Date.now()))
+    agir((x) => {
+      const n = valider(x, c, Date.now())
+      return sansRepos ? { ...n, repos: null } : n
+    })
     if (toutFini(valider(s, c, Date.now()))) setFin(true)
   }
 
@@ -410,11 +415,15 @@ function ZoneRepos({ s, bloc, maintenant, agir }: Pick<Props, 'agir' | 'maintena
   const r = s.repos
   if (!r)
     return (
-      <div className="repos">
+      <div className="repos vide">
         <button className="discret" onClick={() => agir((x) => ({ ...x, repos: lancer(bloc.repos, Date.now()) }))}>
           <Icone nom="lecture" />
-          Lancer {dureeRepos(bloc.repos)} de repos
+          Repos {dureeRepos(bloc.repos)}
         </button>
+        <a className="discret" href="#/minuteurs">
+          <Icone nom="chrono" />
+          Minuteurs
+        </a>
       </div>
     )
   const reste = Math.ceil(resteMs(r, maintenant) / 1000)

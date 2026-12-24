@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Flash, Icone } from './composants'
+import { Flash, Icone, useReglage } from './composants'
 import { cloturer, db, nouvelleSeance, seanceEnCours } from './db'
 import { Accueil } from './ecrans/Accueil'
 import { Aide } from './ecrans/Aide'
 import { Installation } from './ecrans/Installation'
+import { annonce, Minuteurs, resumeMinuteur, secondesAffichees } from './ecrans/Minuteurs'
 import { EcranSeance } from './ecrans/Seance'
-import { charge } from './format'
+import { charge, mmss } from './format'
+import { calage, etat } from './minuteurs'
 import { resteMs } from './repos'
 import { blocAffiche, etape } from './seance'
-import { bip, debloquerSon, estInstallee, sonnerFin, useEcranAllume, useMaintenant } from './telephone'
-import type { Modele, SeanceEnCours } from './types'
+import { bip, debloquerSon, estInstallee, sonnerFin, sonnerPhase, useEcranAllume, useMaintenant } from './telephone'
+import type { Minuteur, Modele, SeanceEnCours } from './types'
 
 function useRoute() {
   const [route, setRoute] = useState(location.hash)
@@ -31,17 +33,44 @@ function aFaireMaintenant(s: SeanceEnCours | null | undefined) {
   return { nom, serie: `${charge(serie.charge, type)} × ${serie.reps}` }
 }
 
+/** Bips des 3 dernières secondes, puis `changer` quand la phase change. Muet à l'ouverture de l'app et en pause. */
+function useSignaux(phase: string | null, secondes: number, changer: (avant: string, apres: string) => void) {
+  const vu = useRef<{ phase: string; secondes: number } | null>(null)
+  useEffect(() => {
+    const avant = vu.current
+    vu.current = phase === null ? null : { phase, secondes }
+    if (phase === null || !avant) return
+    if (phase !== avant.phase) changer(avant.phase, phase)
+    else if (secondes < avant.secondes && secondes > 0 && secondes <= 3) bip()
+  }, [phase, secondes])
+}
+
+const ONGLETS = [
+  ['#/', 'haltere', 'Séance'],
+  ['#/minuteurs', 'chrono', 'Minuteurs'],
+] as const
+
+interface Signal {
+  id: number
+  genre: '' | 'bref' | 'bref calme'
+  titre: string
+  detail?: { nom: string; serie: string }
+}
+
 export function App() {
   const route = useRoute()
   /** undefined pendant la lecture, null s'il n'y a pas de séance en cours. */
   const [seance, setSeance] = useState<SeanceEnCours | null>()
   const [panne, setPanne] = useState<'lecture' | 'ecriture' | null>(null)
-  const [flash, setFlash] = useState(false)
+  const [signal, setSignal] = useState<Signal | null>(null)
   const [avisEcranVu, setAvisEcranVu] = useState(false)
   const [inviter, setInviter] = useState(() => !estInstallee() && !localStorage.getItem('sans-installer'))
   const repos = seance?.repos ?? null
   const maintenant = useMaintenant(repos?.fin ?? 0)
-  const refusEcran = useEcranAllume(!!seance)
+  const [minuteur, setMinuteur] = useReglage<Minuteur | null>('minuteur', null)
+  const maintenantMinuteur = useMaintenant(minuteur ? calage(minuteur) : 0)
+  const libre = minuteur && etat(minuteur, maintenantMinuteur)
+  const refusEcran = useEcranAllume(!!seance || (!!libre && libre.phase !== 'fini'))
 
   useEffect(() => {
     document.addEventListener('click', debloquerSon)
@@ -69,22 +98,32 @@ export function App() {
     if (seance) ecrire(seance)
   }, [seance])
 
-  const signaler = () => {
-    sonnerFin()
-    setFlash(true)
-  }
+  const signaler = (genre: Signal['genre'], titre: string, detail?: Signal['detail']) =>
+    setSignal({ id: Date.now(), genre, titre, detail })
 
-  // Secondes restantes du repos, null s'il n'y en a pas ou s'il est en pause.
-  const reste = repos && repos.pause === null ? Math.ceil(resteMs(repos, maintenant) / 1000) : null
-  const avant = useRef<number | null>(null)
-  useEffect(() => {
-    const precedent = avant.current
-    avant.current = reste
-    // Rien à signaler à l'ouverture de l'app, ni quand un repos vient de partir ou d'être allongé.
-    if (reste === null || precedent === null || reste >= precedent) return
-    if (reste <= 0 && precedent > 0) signaler()
-    else if (reste > 0 && reste <= 3) bip()
-  }, [reste])
+  // Repos de la séance : seule sa fin se signale.
+  const reste = repos ? Math.ceil(resteMs(repos, maintenant) / 1000) : 0
+  useSignaux(repos && (reste > 0 ? 'repos' : 'fini'), reste, (_, apres) => {
+    if (apres !== 'fini') return
+    sonnerFin()
+    signaler('', 'Repos terminé', aFaireMaintenant(seance) ?? undefined)
+  })
+
+  // Minuteur de l'onglet dédié : chaque changement de phase se signale, et la fin plus fort.
+  useSignaux(
+    libre ? `${libre.phase} ${libre.tour}` : null,
+    minuteur && libre ? secondesAffichees(minuteur, libre) : 0,
+    (avant) => {
+      if (!minuteur || !libre || avant.startsWith('fini') || libre.phase === 'preparation') return
+      const [titre, detail] = annonce(minuteur, libre)
+      if (libre.phase === 'fini') sonnerFin()
+      else sonnerPhase(libre.phase === 'travail')
+      signaler(libre.phase === 'fini' ? '' : libre.phase === 'repos' ? 'bref calme' : 'bref', titre, {
+        nom: '',
+        serie: detail,
+      })
+    },
+  )
 
   if (panne === 'lecture')
     return (
@@ -103,7 +142,7 @@ export function App() {
         </footer>
       </div>
     )
-  if (seance === undefined) return null
+  if (seance === undefined || minuteur === undefined) return null
 
   if (inviter && !seance)
     return (
@@ -156,19 +195,70 @@ export function App() {
       )}
     </>
   )
-  const suite = flash ? aFaireMaintenant(seance) : null
+  const barreMinuteur = minuteur && libre && (
+    <a className="mini" href="#/minuteurs">
+      <Icone nom="chrono" />
+      <span>{resumeMinuteur(minuteur, libre)}</span>
+      <b>{mmss(Math.max(0, secondesAffichees(minuteur, libre)))}</b>
+    </a>
+  )
+  const onglets = (actif: string) => (
+    <footer className="onglets">
+      {seance && repos && reste > 0 && (
+        <a className="mini" href="#/seance">
+          <Icone nom="haltere" />
+          <span>{seance.nom}, repos</span>
+          <b>{mmss(reste)}</b>
+        </a>
+      )}
+      {actif !== '#/minuteurs' && barreMinuteur}
+      <nav>
+        {ONGLETS.map(([href, icone, nom]) => (
+          <a
+            key={href}
+            href={href === '#/' && seance ? '#/seance' : href}
+            aria-current={href === actif ? 'page' : undefined}
+          >
+            <Icone nom={icone} />
+            {nom}
+          </a>
+        ))}
+      </nav>
+    </footer>
+  )
+  // Un EMOM, un Tabata ou un AMRAP donne déjà le rythme : pas de second décompte par-dessus.
+  const rythme = !!minuteur && !!libre && !['repos', 'chrono'].includes(minuteur.reglage.type) && libre.phase !== 'fini'
 
   return (
     <>
       {route === '#/aide' ? (
-        <Aide signaler={signaler} />
+        <Aide
+          signaler={() => {
+            sonnerFin()
+            signaler('', 'Repos terminé')
+          }}
+        />
+      ) : route === '#/minuteurs' ? (
+        <Minuteurs
+          minuteur={minuteur}
+          changer={setMinuteur}
+          maintenant={maintenantMinuteur}
+          avis={minuteur && avis}
+          onglets={onglets('#/minuteurs')}
+        />
       ) : route === '#/seance' && seance ? (
         <EcranSeance
           key={seance.id}
           seance={seance}
           agir={agir}
           maintenant={maintenant}
-          avis={avis}
+          avis={
+            <>
+              {avis}
+              {barreMinuteur}
+            </>
+          }
+          sansRepos={rythme}
           noter={(id, note) => {
             db.exercices.update(id, { note }).catch(() => setPanne('ecriture'))
             agir((s) => ({ ...s, catalogue: { ...s.catalogue, [id]: { ...s.catalogue[id], note } } }))
@@ -177,15 +267,15 @@ export function App() {
           supprimer={() => quitter(db.enCours.clear())}
         />
       ) : (
-        <Accueil enCours={seance} maintenant={maintenant} commencer={commencer} />
+        <Accueil enCours={seance} maintenant={maintenant} commencer={commencer} onglets={onglets('#/')} />
       )}
-      {flash && (
-        <Flash fermer={() => setFlash(false)}>
-          <p>Repos terminé</p>
-          {suite && (
+      {signal && (
+        <Flash key={signal.id} genre={signal.genre} fermer={() => setSignal(null)}>
+          <p>{signal.titre}</p>
+          {signal.detail && (
             <p>
-              <span>{suite.nom}</span>
-              <b>{suite.serie}</b>
+              <span>{signal.detail.nom}</span>
+              <b>{signal.detail.serie}</b>
             </p>
           )}
         </Flash>

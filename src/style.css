@@ -126,6 +126,7 @@ a {
 
 button,
 a.principal,
+a.discret,
 a.carre {
   display: inline-flex;
   align-items: center;
@@ -175,6 +176,7 @@ a.principal {
   background: var(--touche);
 }
 .discret,
+a.discret,
 .carre,
 a.carre,
 .bouton-plan {
@@ -627,8 +629,7 @@ a.carre {
   cursor: pointer;
 }
 /* Invisibles mais toujours accessibles au clavier et aux lecteurs d'écran : c'est la ligne entière qu'on touche. */
-.seances input,
-.theme input {
+input[type='radio'] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -639,8 +640,7 @@ a.carre {
 .theme label {
   position: relative;
 }
-.seances label:has(:focus-visible),
-.theme label:has(:focus-visible) {
+label:has(input[type='radio']:focus-visible) {
   outline: 3px solid var(--texte);
   outline-offset: 2px;
 }
@@ -680,10 +680,189 @@ a.carre {
 .en-cours p {
   margin-top: 8px;
 }
-.en-cours .chiffres {
-  margin-top: 40px;
-  font-size: 9rem;
+
+/* --- Onglets et minuteurs --- */
+
+.onglets {
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--plan);
+}
+.dock:has(+ .onglets) {
+  padding-bottom: 12px;
+}
+.onglets nav {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-top: 1px solid var(--trait);
+}
+.onglets nav a {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 7px 0 6px;
+  color: var(--texte-2);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.onglets nav a[aria-current] {
+  color: var(--chiffres);
+}
+.mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  color: var(--texte);
+  background: var(--plan);
+  text-decoration: none;
+  border-top: 1px solid var(--trait);
+}
+.mini span {
+  flex: 1;
+}
+.mini b {
+  color: var(--chiffres);
+  font-size: 1.5rem;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}
+.titre-page {
+  padding: 8px 0 14px;
+}
+.segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--plan);
+}
+.segments label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.segments label:has(:checked) {
+  color: var(--encre);
+  background: var(--maintenant);
+}
+.compteurs {
+  margin-top: 16px;
+}
+.compteurs > p {
+  margin-bottom: 8px;
+  color: var(--texte-2);
+}
+.compteur,
+.champ {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--trait);
+}
+.compteur > span,
+.champ > span {
+  flex: 1;
+}
+.compteur button {
+  flex: none;
+  width: 56px;
+  min-height: 52px;
+  padding: 0;
+  background: var(--touche-fond);
+}
+.compteur .compteur-valeur {
+  flex: none;
+  width: auto;
+  min-width: 72px;
+  color: var(--texte);
+  background: transparent;
+  font-size: 1.5rem;
+  font-stretch: 75%;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
   text-align: center;
+}
+.champ input,
+.champ select {
+  flex: 0 1 200px;
+  min-height: 52px;
+  padding: 0 12px;
+}
+.raccourcis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cadran {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.cadran .repos {
+  align-self: stretch;
+  margin: 0;
+}
+.cadran .repos:has(.chiffres) {
+  min-height: 160px;
+}
+/* Pas de boutons sous les chiffres ici : ils prennent toute la hauteur. */
+.cadran .chiffres {
+  font-size: min(52cqw, 115cqh);
+}
+.cadran .repos p + .chiffres {
+  font-size: min(52cqw, calc((100cqh - 40px) * 1.2));
+}
+.cadran-type {
+  padding-top: 8px;
+  color: var(--texte-2);
+  font-weight: 650;
+}
+.cadran .repos p {
+  color: inherit;
+  font-size: 1.625rem;
+  font-weight: 700;
+}
+.cadran-tours {
+  padding-bottom: 12px;
+  font-size: 1.5rem;
+}
+.cadran-tours b {
+  font-size: 2.5rem;
+  font-stretch: 75%;
+}
+/* Travail en jaune, repos en bleu : la phase se voit sans lire, même téléphone au sol. */
+.cadran.travail {
+  color: var(--encre);
+  background: var(--maintenant);
+}
+.cadran.travail .chiffres,
+.cadran.travail .cadran-type {
+  color: var(--encre);
+}
+.grand-trois button {
+  min-height: 64px;
+  background: var(--touche);
+}
+.repos.vide {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.repos.vide > * {
+  color: var(--texte-2);
 }
 
 /* --- Panneaux --- */
@@ -977,6 +1156,23 @@ textarea::placeholder {
     filter: brightness(1.12);
   }
 }
+/* Changement de phase : un seul éclat, plus court que les phases elles-mêmes. */
+.flash.bref {
+  animation: flash-bref 0.9s linear forwards;
+}
+.flash.calme {
+  background: #dce7f4;
+}
+@keyframes flash-bref {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seance .corps,
   .feuille {

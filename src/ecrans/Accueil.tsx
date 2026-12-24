@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { Icone, useBase } from '../composants'
 import { db } from '../db'
-import { dateCourte, dateLongue, dureeSeance, fourchette, JOURS, mmss } from '../format'
-import { resteMs } from '../repos'
+import { dateCourte, dateLongue, dureeSeance, fourchette, JOURS } from '../format'
 import { demarrer, dureeRestante, joursAvant } from '../seance'
 import type { Modele, SeanceEnCours } from '../types'
 
@@ -23,6 +22,7 @@ export function Accueil(props: {
   enCours: SeanceEnCours | null
   maintenant: number
   commencer: (m: Modele) => void
+  onglets: ReactNode
 }) {
   const donnees = useBase(lire)
   const [choix, setChoix] = useState<string | null>(null)
@@ -37,7 +37,6 @@ export function Accueil(props: {
   const choisie = donnees.modeles.find((m) => m.id === choix) ?? proposee
   const attente = attentes.get(proposee.id)
   const { enCours } = props
-  const repos = enCours?.repos ? Math.ceil(resteMs(enCours.repos, props.maintenant) / 1000) : 0
 
   return (
     <div className="ecran accueil">
@@ -56,7 +55,6 @@ export function Accueil(props: {
               Séance en cours depuis {dureeSeance(props.maintenant - enCours.debut)}. Termine-la avant d’en lancer une
               autre.
             </p>
-            {repos > 0 && <p className="chiffres">{mmss(repos)}</p>}
           </main>
           <footer className="dock">
             <a className="principal" href="#/seance">
@@ -118,6 +116,7 @@ export function Accueil(props: {
           </footer>
         </>
       )}
+      {props.onglets}
     </div>
   )
 }
