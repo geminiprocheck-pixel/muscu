@@ -87,6 +87,8 @@ export const estInstallee = () =>
 
 export const estIPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
 
+export const estFirefox = () => /Firefox/.test(navigator.userAgent)
+
 type Invite = Event & { prompt: () => Promise<{ outcome: string }> }
 let invite: Invite | null = null
 // Chrome peut l'envoyer avant que React soit prêt : on l'attrape dès le chargement.

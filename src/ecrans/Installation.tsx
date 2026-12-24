@@ -1,5 +1,5 @@
 import { Icone } from '../composants'
-import { estIPhone, useInvite } from '../telephone'
+import { estFirefox, estIPhone, useInvite } from '../telephone'
 
 /** Premier écran dans un navigateur : installer avant de saisir quoi que ce soit. */
 export function Installation({ continuer }: { continuer: () => void }) {
@@ -40,10 +40,18 @@ export function Installation({ continuer }: { continuer: () => void }) {
           !installer && (
             <ol className="etapes">
               <li>
-                Dans Chrome, ouvre le menu <b>⋮</b> en haut à droite.
+                Ouvre le menu <b>⋮</b> de {estFirefox() ? 'Firefox' : 'Chrome'}.
               </li>
               <li>
-                Choisis <b>Ajouter à l’écran d’accueil</b>, puis <b>Installer</b>.
+                {estFirefox() ? (
+                  <>
+                    Choisis <b>Installer</b>, puis <b>Ajouter à l’écran d’accueil</b>.
+                  </>
+                ) : (
+                  <>
+                    Choisis <b>Ajouter à l’écran d’accueil</b>, puis <b>Installer</b>.
+                  </>
+                )}
               </li>
               <li>Ouvre Muscu depuis son icône.</li>
             </ol>
