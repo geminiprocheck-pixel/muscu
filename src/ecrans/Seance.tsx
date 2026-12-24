@@ -1,0 +1,797 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { chauffeInadaptee } from '../calculs'
+import { Feuille, Icone, Saisie } from '../composants'
+import {
+  charge,
+  chargeCourte,
+  dateCourte,
+  dureeRepos,
+  dureeSeance,
+  fourchette,
+  mmss,
+  nombre,
+  resume,
+} from '../format'
+import { ajouter, basculerPause, lancer, resteMs } from '../repos'
+import {
+  blocAffiche,
+  blocFini,
+  type Cible,
+  commence,
+  derniereValidee,
+  devalider,
+  dureeRestante,
+  etape,
+  masquerChauffe,
+  MAXIMUM,
+  OBJECTIF,
+  presse,
+  presser,
+  prochainBloc,
+  regler,
+  remplacer,
+  reporter,
+  toutFini,
+  valider,
+} from '../seance'
+import type { Bloc, Exercice, ExerciceSeance, SeanceEnCours, TypeCharge } from '../types'
+
+interface Props {
+  seance: SeanceEnCours
+  agir: (f: (s: SeanceEnCours) => SeanceEnCours) => void
+  maintenant: number
+  /** Messages à afficher sous l'en-tête (écran qui peut s'éteindre, enregistrement impossible). */
+  avis: ReactNode
+  noter: (exercice: string, note: string) => void
+  cloturer: () => void
+  supprimer: () => void
+}
+
+const visible = (e: ExerciceSeance) => !e.retire || commence(e)
+const memeCible = (a: Cible | null, b: Cible | null) =>
+  a?.id === b?.id && a?.serie === b?.serie && a?.chauffe === b?.chauffe
+
+/** « 3 », ou « 6A » dans un superset. */
+function numero(s: SeanceEnCours, b: Bloc<ExerciceSeance>, e: ExerciceSeance) {
+  const n = s.blocs.indexOf(b) + 1
+  const presents = b.exercices.filter(visible)
+  return presents.length > 1 ? `${n}${'ABCDEF'[presents.indexOf(e)]}` : `${n}`
+}
+
+const compter = (s: SeanceEnCours) => {
+  const exercices = s.blocs.flatMap((b) => b.exercices).filter(visible)
+  const series = exercices.flatMap((e) => e.series.filter((x) => x.faite || !e.retire))
+  return { faites: series.filter((x) => x.faite).length, total: series.length }
+}
+
+export function EcranSeance({ seance: s, agir, maintenant, avis, noter, cloturer, supprimer }: Props) {
+  // Série choisie à la main pour la corriger ou la préparer. Sinon, c'est la prochaine.
+  const [choix, setChoix] = useState<Cible | null>(null)
+  const [ouvert, setOuvert] = useState<'plan' | 'machine' | 'charge' | 'reps' | null>(null)
+  const [noteDe, setNoteDe] = useState<Exercice | null>(null)
+  // Une séance oubliée depuis des heures se rouvre sur « Terminer » : la durée s'arrête à la dernière série.
+  const [fin, setFin] = useState(
+    () => toutFini(s) || Date.now() - (derniereValidee(s)?.faite ?? s.debut) > 3 * 3_600_000,
+  )
+  const dernierAppui = useRef(-Infinity)
+
+  if (fin) return <Fin s={s} maintenant={maintenant} cloturer={cloturer} supprimer={supprimer} revenir={() => setFin(false)} />
+
+  const bloc = blocAffiche(s)
+  const prochaine = etape(bloc)
+  const cible = choix ?? prochaine
+  const e = cible && bloc.exercices.find((x) => x.prevu.id === cible.id)!
+  const enRepos = s.repos !== null && resteMs(s.repos, maintenant) > 0
+  const superset = bloc.exercices.filter(visible).length > 1
+  const precedente = enRepos ? derniereValidee(s) : null
+  const aCorriger = precedente && !bloc.exercices.some((x) => x.prevu.id === precedente.id) ? precedente : null
+  const fermer = () => setOuvert(null)
+
+  /** Un double appui involontaire ne doit ni valider deux séries, ni couper le repos qui vient de partir. */
+  const principal = (action: () => void) => () => {
+    const t = performance.now()
+    if (t - dernierAppui.current < 500) return
+    dernierAppui.current = t
+    action()
+  }
+  const allerA = (id: string) => {
+    setChoix(null)
+    fermer()
+    agir((x) => ({ ...x, bloc: id }))
+  }
+  const validerCible = (c: Cible) => {
+    setChoix(null)
+    agir((x) => valider(x, c, Date.now()))
+    if (toutFini(valider(s, c, Date.now()))) setFin(true)
+  }
+
+  return (
+    <div className="ecran seance">
+      <Entete s={s} maintenant={maintenant} ouvrirPlan={() => setOuvert('plan')} agir={agir} />
+      {avis}
+
+      <main className="corps" key={bloc.id}>
+        {aCorriger && (
+          <Precedente
+            s={s}
+            cible={aCorriger}
+            corriger={() => {
+              agir((x) => ({ ...x, bloc: x.blocs.find((b) => b.exercices.some((y) => y.prevu.id === aCorriger.id))!.id }))
+              setChoix(aCorriger)
+            }}
+          />
+        )}
+        {bloc.exercices.filter(visible).map((x) => (
+          <Fiche
+            key={x.prevu.id}
+            s={s}
+            e={x}
+            numero={superset ? numero(s, bloc, x) : null}
+            repos={bloc.repos}
+            prochaine={prochaine}
+            cible={cible}
+            choisir={(c) => setChoix(memeCible(c, prochaine) ? null : c)}
+            noter={() => setNoteDe(s.catalogue[x.exercice])}
+            afficherChauffe={() => agir((y) => masquerChauffe(y, x.prevu.id, false))}
+          />
+        ))}
+      </main>
+
+      <ZoneRepos s={s} bloc={bloc} maintenant={maintenant} agir={agir} />
+
+      <footer className="dock">
+        {!cible || !e ? (
+          <button
+            className="principal"
+            onClick={() => {
+              const suite = prochainBloc(s, bloc.id)
+              if (suite) allerA(suite)
+              else setFin(true)
+            }}
+          >
+            {toutFini(s) ? 'Terminer la séance' : 'Exercice suivant'}
+          </button>
+        ) : (
+          <>
+            <div className="dock-titre">
+              <p>
+                {superset && <b className="numero actif">{numero(s, bloc, e)}</b>}
+                {cible.chauffe
+                  ? `Échauffement ${cible.serie + 1} sur ${e.chauffe.length}`
+                  : `${enRepos && !choix ? 'Ensuite : série' : 'Série'} ${cible.serie + 1} sur ${e.series.length}`}
+              </p>
+              <button className="discret" onClick={() => setOuvert('machine')}>
+                <Icone nom="echange" />
+                Machine prise
+              </button>
+            </div>
+            {cible.chauffe ? (
+              <Chauffe e={e} cible={cible} type={s.catalogue[e.exercice].type} />
+            ) : (
+              <Reglages s={s} e={e} cible={cible} agir={agir} saisir={setOuvert} />
+            )}
+            <Actions
+              s={s}
+              e={e}
+              cible={cible}
+              choisie={choix !== null}
+              enRepos={enRepos}
+              principal={principal}
+              valider={() => validerCible(cible)}
+              devalider={() => {
+                setChoix(null)
+                agir((x) => devalider(x, cible))
+              }}
+              revenir={() => {
+                setChoix(null)
+                // Après une correction dans un exercice fini, retour à celui qui était en cours.
+                agir((x) => ({ ...x, bloc: prochainBloc(x, x.bloc) ?? x.bloc }))
+              }}
+              passerRepos={() => agir((x) => ({ ...x, repos: null }))}
+              passerChauffe={() => {
+                setChoix(null)
+                agir((x) => masquerChauffe(x, cible.id, true))
+              }}
+              definirCharge={() => setOuvert('charge')}
+            />
+          </>
+        )}
+      </footer>
+
+      {ouvert === 'plan' && (
+        <Plan s={s} agir={agir} fermer={fermer} allerA={allerA} terminer={() => { fermer(); setFin(true) }} />
+      )}
+      {ouvert === 'machine' && e && (
+        <MachinePrise
+          s={s}
+          e={e}
+          fermer={fermer}
+          choisir={(id) => {
+            setChoix(null)
+            fermer()
+            agir((x) => remplacer(x, e.prevu.id, id))
+          }}
+          reporter={() => {
+            setChoix(null)
+            fermer()
+            agir(reporter)
+          }}
+        />
+      )}
+      {(ouvert === 'charge' || ouvert === 'reps') && cible && e && (
+        <SaisieSerie s={s} e={e} cible={cible} quoi={ouvert} agir={agir} fermer={fermer} />
+      )}
+      {noteDe && <Note exercice={noteDe} fermer={() => setNoteDe(null)} enregistrer={(n) => noter(noteDe.id, n)} />}
+    </div>
+  )
+}
+
+function Entete({ s, maintenant, ouvrirPlan, agir }: Pick<Props, 'agir' | 'maintenant'> & { s: SeanceEnCours; ouvrirPlan: () => void }) {
+  const ecoule = maintenant - s.debut
+  const reste = dureeRestante(s) * 1000 + Math.max(0, s.repos ? resteMs(s.repos, maintenant) : 0)
+  const total = ecoule + reste
+  const gain = Math.round((dureeRestante(s) - dureeRestante(presser(s, true))) / 60)
+  const bloc = blocAffiche(s)
+  return (
+    <>
+      <header className="entete">
+        <a className="carre" href="#/" aria-label="Accueil">
+          <Icone nom="retour" />
+        </a>
+        <p className="temps">
+          <span>
+            <b>{dureeSeance(ecoule)}</b>écoulé
+          </span>
+          <span>
+            <b>~{dureeSeance(reste)}</b>restant
+          </span>
+        </p>
+        <button className="bouton-plan" onClick={ouvrirPlan} aria-label="Plan de la séance">
+          {s.blocs.indexOf(bloc) + 1}/{s.blocs.length}
+          <Icone nom="liste" />
+        </button>
+      </header>
+      {total > OBJECTIF && (
+        <div className={total > MAXIMUM ? 'avis fort' : 'avis'}>
+          <Icone nom="alerte" />
+          <p>
+            {dureeSeance(total)} prévue, {total > MAXIMUM ? 'maximum 1h20' : 'objectif 1h10'}
+          </p>
+          {gain > 0 && (
+            <button onClick={() => agir((x) => presser(x, true))}>Je suis pressé (−{gain} min)</button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+function Precedente({ s, cible, corriger }: { s: SeanceEnCours; cible: Cible; corriger: () => void }) {
+  const serie = s.blocs.flatMap((b) => b.exercices).find((e) => e.prevu.id === cible.id)!.series[cible.serie]
+  const { nom, type } = s.catalogue[serie.exercice]
+  return (
+    <div className="precedente">
+      <p>
+        {nom} : {charge(serie.charge, type)} × {serie.reps}
+      </p>
+      <button className="discret" onClick={corriger}>
+        Corriger
+      </button>
+    </div>
+  )
+}
+
+function Fiche(props: {
+  s: SeanceEnCours
+  e: ExerciceSeance
+  numero: string | null
+  repos: number
+  prochaine: Cible | null
+  cible: Cible | null
+  choisir: (c: Cible) => void
+  noter: () => void
+  afficherChauffe: () => void
+}) {
+  const { s, e } = props
+  const ex = s.catalogue[e.exercice]
+  const derniere = e.dernieres[e.exercice]
+  const actif = props.prochaine?.id === e.prevu.id
+  // Dans un superset, seul l'exercice en cours est détaillé : les deux tiennent à l'écran.
+  const detail = !props.numero || !props.cible || props.cible.id === e.prevu.id
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (actif) ref.current!.scrollIntoView({ block: 'nearest' })
+  }, [actif])
+  const chauffe = commence(e) ? [] : e.chauffe
+  const inadaptee =
+    chauffe.length > 0 && !e.chauffeMasquee && e.exercice === e.prevu.exercice
+      ? chauffeInadaptee(e.prevu.echauffement, e.series[0].charge, ex.type, s.poids)
+      : null
+
+  const etat = (c: Cible, faite: boolean) =>
+    [
+      'case',
+      c.chauffe && 'chauffe',
+      faite && 'faite',
+      memeCible(c, props.prochaine) && 'actuelle',
+      memeCible(c, props.cible) && !memeCible(c, props.prochaine) && 'choisie',
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+  return (
+    <section className={detail ? 'fiche' : 'fiche repliee'} ref={ref}>
+      <div className="fiche-titre">
+        <h1>
+          {props.numero && <b className={actif ? 'numero actif' : 'numero'}>{props.numero}</b>}
+          {ex.nom}
+        </h1>
+        {detail && (
+          <button
+            className="carre"
+            onClick={props.noter}
+            aria-label={ex.note ? 'Modifier la note' : 'Ajouter une note'}
+          >
+            <Icone nom="crayon" />
+          </button>
+        )}
+      </div>
+      {detail && (
+        <>
+          <p className="objectif">
+            <b>
+              {e.prevu.series} × {fourchette(e.prevu.reps)}
+            </b>
+            {props.repos > 0 && <> · repos {dureeRepos(props.repos)}</>}
+            {e.prevu.consigne && <> · {e.prevu.consigne}</>}
+          </p>
+          <p className="derniere">
+            {derniere ? (
+              <>
+                Dernière fois{!derniere.memeEmplacement && ` (${derniere.seance})`} :{' '}
+                <b>{resume(derniere.series, ex.type)}</b>
+              </>
+            ) : (
+              'Première fois'
+            )}
+          </p>
+          {ex.note && <p className="note">{ex.note}</p>}
+        </>
+      )}
+
+      <div className="cases">
+        {!e.chauffeMasquee &&
+          chauffe.map((x, i) => {
+            const c = { id: e.prevu.id, serie: i, chauffe: true }
+            return (
+              <button
+                key={`c${i}`}
+                className={etat(c, x.faite)}
+                onClick={() => props.choisir(c)}
+                aria-label={`Échauffement ${i + 1} : ${charge(x.charge, ex.type)} × ${x.reps}${x.faite ? ', fait' : ''}`}
+              >
+                <b>{chargeCourte(x.charge, ex.type)}</b>
+                <span>× {x.reps}</span>
+              </button>
+            )
+          })}
+        {e.series.map((x, i) => {
+          const c = { id: e.prevu.id, serie: i, chauffe: false }
+          const type = s.catalogue[x.exercice].type
+          return (
+            <button
+              key={i}
+              className={etat(c, x.faite > 0)}
+              onClick={() => props.choisir(c)}
+              aria-label={`Série ${i + 1} : ${charge(x.charge, type)} × ${x.reps}${x.faite ? ', faite' : ''}`}
+            >
+              <b>{chargeCourte(x.charge, type)}</b>
+              <span>× {x.reps}</span>
+            </button>
+          )
+        })}
+      </div>
+      {e.chauffeMasquee && chauffe.length > 0 && (
+        <button className="discret" onClick={props.afficherChauffe}>
+          Afficher l’échauffement
+        </button>
+      )}
+      {inadaptee && (
+        <p className="signal">
+          <Icone nom="alerte" />
+          Échauffement {inadaptee} pour {charge(e.series[0].charge, ex.type)}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function ZoneRepos({ s, bloc, maintenant, agir }: Pick<Props, 'agir' | 'maintenant'> & { s: SeanceEnCours; bloc: Bloc<ExerciceSeance> }) {
+  const r = s.repos
+  if (!r)
+    return (
+      <div className="repos">
+        <button className="discret" onClick={() => agir((x) => ({ ...x, repos: lancer(bloc.repos, Date.now()) }))}>
+          <Icone nom="lecture" />
+          Lancer {dureeRepos(bloc.repos)} de repos
+        </button>
+      </div>
+    )
+  const reste = Math.ceil(resteMs(r, maintenant) / 1000)
+  const fini = reste <= 0
+  const changer = (secondes: number) => () =>
+    agir((x) => (x.repos ? { ...x, repos: ajouter(x.repos, secondes, Date.now()) } : x))
+  return (
+    <div className={fini ? 'repos fini' : r.pause === null ? 'repos' : 'repos pause'}>
+      {(fini || r.pause !== null) && <p>{fini ? 'Repos terminé depuis' : 'Repos en pause'}</p>}
+      <div className="chiffres" role="timer">
+        <span>{mmss(Math.abs(reste))}</span>
+      </div>
+      <div className="trois">
+        <button onClick={changer(-15)} disabled={fini}>
+          −15 s
+        </button>
+        <button
+          disabled={fini}
+          onClick={() => agir((x) => (x.repos ? { ...x, repos: basculerPause(x.repos, Date.now()) } : x))}
+        >
+          <Icone nom={r.pause === null ? 'pause' : 'lecture'} />
+          {r.pause === null ? 'Pause' : 'Reprendre'}
+        </button>
+        <button onClick={changer(15)}>+15 s</button>
+      </div>
+    </div>
+  )
+}
+
+function ValeurCharge({ kg, type }: { kg: number | null; type: TypeCharge }) {
+  if (kg === null) return <strong className="mots">Charge à définir</strong>
+  if (!kg && (type === 'lest' || type === 'corps')) return <strong className="mots">Poids du corps</strong>
+  return (
+    <>
+      <strong>{chargeCourte(kg, type)}</strong> {type === 'haltere' ? 'kg/main' : 'kg'}
+    </>
+  )
+}
+
+function Chauffe({ e, cible, type }: { e: ExerciceSeance; cible: Cible; type: TypeCharge }) {
+  const { charge: kg, reps } = e.chauffe[cible.serie]
+  return (
+    <div className="reglages">
+      <p className="valeur">
+        <ValeurCharge kg={kg} type={type} />
+      </p>
+      <p className="valeur">
+        <strong>{reps}</strong> reps
+      </p>
+    </div>
+  )
+}
+
+function Reglages(props: {
+  s: SeanceEnCours
+  e: ExerciceSeance
+  cible: Cible
+  agir: Props['agir']
+  saisir: (quoi: 'charge' | 'reps') => void
+}) {
+  const { cible, agir } = props
+  const serie = props.e.series[cible.serie]
+  const { type, palier } = props.s.catalogue[serie.exercice]
+  const kg = (sens: number) => () =>
+    agir((x) => regler(x, cible, { charge: Math.max(0, (serie.charge ?? 0) + sens * palier) }))
+  const reps = (sens: number) => () => agir((x) => regler(x, cible, { reps: Math.max(1, serie.reps + sens) }))
+  return (
+    <div className="reglages">
+      <button className="valeur" onClick={() => props.saisir('charge')} aria-label={`Charge : ${charge(serie.charge, type)}. Saisir au clavier`}>
+        <ValeurCharge kg={serie.charge} type={type} />
+      </button>
+      <button className="valeur" onClick={() => props.saisir('reps')} aria-label={`${serie.reps} reps. Saisir au clavier`}>
+        <strong>{serie.reps}</strong> reps
+      </button>
+      <div className="pas">
+        <button onClick={kg(-1)} aria-label={`Enlever ${nombre(palier)} kg`} disabled={!serie.charge}>
+          <Icone nom="moins" />
+        </button>
+        <button onClick={kg(1)} aria-label={`Ajouter ${nombre(palier)} kg`}>
+          <Icone nom="plus" />
+        </button>
+      </div>
+      <div className="pas">
+        <button onClick={reps(-1)} aria-label="Une rep de moins" disabled={serie.reps <= 1}>
+          <Icone nom="moins" />
+        </button>
+        <button onClick={reps(1)} aria-label="Une rep de plus">
+          <Icone nom="plus" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Actions(props: {
+  s: SeanceEnCours
+  e: ExerciceSeance
+  cible: Cible
+  choisie: boolean
+  enRepos: boolean
+  principal: (action: () => void) => () => void
+  valider: () => void
+  devalider: () => void
+  revenir: () => void
+  passerRepos: () => void
+  passerChauffe: () => void
+  definirCharge: () => void
+}) {
+  const { e, cible, principal } = props
+  const faite = cible.chauffe ? e.chauffe[cible.serie].faite : e.series[cible.serie].faite > 0
+  if (faite)
+    return (
+      <div className="deux">
+        <button className="secondaire" onClick={props.devalider}>
+          Dévalider
+        </button>
+        <button className="secondaire" onClick={props.revenir}>
+          C’est bon
+        </button>
+      </div>
+    )
+  // On s'échauffe pendant le repos de l'exercice précédent : cocher l'échauffement ne le coupe pas.
+  if (props.enRepos && !props.choisie && !cible.chauffe)
+    return (
+      <button className="secondaire grand" onClick={principal(props.passerRepos)}>
+        Passer le repos
+      </button>
+    )
+  if (cible.chauffe)
+    return (
+      <div className="deux inegal">
+        <button className="secondaire" onClick={props.passerChauffe}>
+          Masquer
+        </button>
+        <button className="principal" onClick={principal(props.valider)}>
+          Échauffement fait
+        </button>
+      </div>
+    )
+  if (e.series[cible.serie].charge === null)
+    return (
+      <button className="principal" onClick={props.definirCharge}>
+        Indiquer la charge
+      </button>
+    )
+  return (
+    <button className="principal" onClick={principal(props.valider)}>
+      Valider la série {cible.serie + 1}
+    </button>
+  )
+}
+
+function SaisieSerie(props: {
+  s: SeanceEnCours
+  e: ExerciceSeance
+  cible: Cible
+  quoi: 'charge' | 'reps'
+  agir: Props['agir']
+  fermer: () => void
+}) {
+  const { cible, quoi, agir } = props
+  const serie = props.e.series[cible.serie]
+  const { type, nom } = props.s.catalogue[serie.exercice]
+  if (quoi === 'reps')
+    return (
+      <Saisie
+        titre={`Reps, série ${cible.serie + 1}`}
+        unite="reps"
+        valeur={serie.reps}
+        entier
+        min={1}
+        valider={(reps) => agir((x) => regler(x, cible, { reps }))}
+        fermer={props.fermer}
+      />
+    )
+  const lest = type === 'lest' || type === 'corps'
+  return (
+    <Saisie
+      titre={serie.charge === null ? `Quelle charge pour ${nom} ?` : nom}
+      unite={lest ? 'kg de lest' : type === 'haltere' ? 'kg par haltère' : 'kg'}
+      valeur={serie.charge}
+      min={0}
+      valider={(kg) => agir((x) => regler(x, cible, { charge: kg }))}
+      fermer={props.fermer}
+    />
+  )
+}
+
+function MachinePrise(props: {
+  s: SeanceEnCours
+  e: ExerciceSeance
+  fermer: () => void
+  choisir: (exercice: string) => void
+  reporter: () => void
+}) {
+  const { s, e } = props
+  const options = [{ exercice: e.prevu.exercice, charge: e.prevu.charge }, ...e.prevu.alternatives].filter(
+    (a) => a.exercice !== e.exercice,
+  )
+  const suivant = prochainBloc(reporter(s), reporter(s).bloc)
+  const apres = suivant !== s.bloc && s.blocs.find((b) => b.id === suivant)
+  return (
+    <Feuille titre={`Remplacer : ${s.catalogue[e.exercice].nom}`} fermer={props.fermer}>
+      <ul className="choix">
+        {options.map((a) => {
+          const ex = s.catalogue[a.exercice]
+          const derniere = e.dernieres[a.exercice]
+          return (
+            <li key={a.exercice}>
+              <button onClick={() => props.choisir(a.exercice)}>
+                <b>{ex.nom}</b>
+                <span>
+                  {derniere
+                    ? `Dernière fois : ${resume(derniere.series, ex.type)}`
+                    : a.charge === null
+                      ? 'Charge à définir'
+                      : `Prévu : ${charge(a.charge, ex.type)}`}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+        {apres && (
+          <li>
+            <button onClick={props.reporter}>
+              <b>Reporter à plus tard</b>
+              <span>
+                Faire d’abord : {apres.exercices.filter(visible).map((x) => s.catalogue[x.exercice].nom).join(' + ')}
+              </span>
+            </button>
+          </li>
+        )}
+      </ul>
+    </Feuille>
+  )
+}
+
+function Plan(props: {
+  s: SeanceEnCours
+  agir: Props['agir']
+  fermer: () => void
+  allerA: (bloc: string) => void
+  terminer: () => void
+}) {
+  const { s } = props
+  const enVite = presse(s)
+  const facultatifs = s.blocs.some((b) => b.exercices.some((e) => e.prevu.facultatif && e.series.some((x) => !x.faite)))
+  return (
+    <Feuille titre={s.nom} fermer={props.fermer}>
+      <ol className="plan">
+        {s.blocs.map((b) => {
+          const presents = b.exercices.filter(visible)
+          return (
+            <li key={b.id}>
+              <button
+                onClick={() => props.allerA(b.id)}
+                className={b.id === s.bloc ? 'actuel' : blocFini(b) ? 'fait' : ''}
+                disabled={!presents.length}
+              >
+                {(presents.length ? presents : b.exercices).map((e) => (
+                  <span key={e.prevu.id} className="ligne">
+                    <span>
+                      {s.catalogue[e.exercice].nom}
+                      {e.prevu.facultatif && <small> facultatif</small>}
+                    </span>
+                    <span className="compte">
+                      {e.retire && !commence(e) ? 'retiré' : `${e.series.filter((x) => x.faite).length}/${e.series.length}`}
+                    </span>
+                  </span>
+                ))}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="feuille-actions">
+        {(facultatifs || enVite) && (
+          <button className="secondaire" onClick={() => props.agir((x) => presser(x, !enVite))}>
+            {enVite ? 'Remettre les facultatifs' : 'Je suis pressé'}
+          </button>
+        )}
+        <button className="secondaire" onClick={props.terminer}>
+          Terminer la séance
+        </button>
+      </div>
+    </Feuille>
+  )
+}
+
+function Note(props: { exercice: Exercice; enregistrer: (note: string) => void; fermer: () => void }) {
+  const [texte, setTexte] = useState(props.exercice.note)
+  return (
+    <Feuille titre={props.exercice.nom} fermer={props.fermer} haute>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          props.enregistrer(texte.trim())
+          props.fermer()
+        }}
+      >
+        <label className="zone-note">
+          Note permanente, affichée à chaque séance
+          <textarea
+            rows={3}
+            value={texte}
+            placeholder="Siège cran 4, prise large…"
+            onChange={(e) => setTexte(e.target.value)}
+          />
+        </label>
+        <button className="principal">Enregistrer la note</button>
+      </form>
+    </Feuille>
+  )
+}
+
+function Fin(props: {
+  s: SeanceEnCours
+  maintenant: number
+  cloturer: () => void
+  supprimer: () => void
+  revenir: () => void
+}) {
+  const { s } = props
+  const [confirmer, setConfirmer] = useState(false)
+  const { faites, total } = compter(s)
+  const derniere = derniereValidee(s)?.faite ?? props.maintenant
+  return (
+    <div className="ecran">
+      <main className="corps fin">
+        <h1>{faites === total ? 'Séance terminée' : 'Terminer la séance ?'}</h1>
+        <p>
+          {s.nom}, {dateCourte(s.debut)}
+        </p>
+        <dl>
+          <div>
+            <dt>Durée</dt>
+            <dd>{dureeSeance(derniere - s.debut)}</dd>
+          </div>
+          <div>
+            <dt>Séries faites</dt>
+            <dd>
+              {faites} sur {total}
+            </dd>
+          </div>
+        </dl>
+        {faites < total && faites > 0 && <p>Les séries non faites ne seront pas comptées.</p>}
+        {!faites && <p>Aucune série n’est validée : il n’y a rien à enregistrer.</p>}
+      </main>
+      <footer className="dock">
+        <div className="deux">
+          <button className="discret" onClick={() => setConfirmer(true)}>
+            Supprimer
+          </button>
+          <button className="discret" onClick={props.revenir}>
+            Revenir à la séance
+          </button>
+        </div>
+        <button className="principal" onClick={props.cloturer} disabled={!faites}>
+          Enregistrer la séance
+        </button>
+      </footer>
+      {confirmer && (
+        <Feuille titre="Supprimer cette séance ?" fermer={() => setConfirmer(false)}>
+          <p>
+            {faites ? `Les ${faites} séries validées aujourd’hui seront perdues.` : 'Aucune série n’est validée.'} Les
+            séances précédentes ne changent pas.
+          </p>
+          <div className="feuille-actions">
+            <button className="secondaire danger" onClick={props.supprimer}>
+              Supprimer la séance
+            </button>
+            <button className="secondaire" onClick={() => setConfirmer(false)}>
+              Garder la séance
+            </button>
+          </div>
+        </Feuille>
+      )}
+    </div>
+  )
+}

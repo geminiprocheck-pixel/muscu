@@ -13,6 +13,14 @@ type BlocSeance = Bloc<ExerciceSeance>
 
 // --- Départ ---
 
+/** Nombre de jours avant la prochaine séance de ce modèle : 0 aujourd'hui, 7 si celle du jour est déjà faite. */
+export function joursAvant(m: Modele, passees: Seance[], maintenant: number): number {
+  const date = (ms: number) => new Date(ms).toDateString()
+  const jours = (m.jour - (new Date(maintenant).getDay() || 7) + 7) % 7
+  const faite = passees.some((s) => s.modele === m.id && date(s.debut) === date(maintenant))
+  return jours === 0 && faite ? 7 : jours
+}
+
 /** `historique` va de la séance la plus récente à la plus ancienne. */
 export function derniereFois(historique: Seance[], emplacement: string, exercice: string): Derniere | null {
   let ailleurs: Derniere | null = null
@@ -21,7 +29,6 @@ export function derniereFois(historique: Seance[], emplacement: string, exercice
       const series = e.series.filter((x) => x.faite && x.exercice === exercice)
       if (!series.length) continue
       const derniere: Derniere = {
-        le: s.debut,
         seance: s.nom,
         memeEmplacement: e.prevu.id === emplacement,
         series: series.map(({ charge, reps }) => ({ charge: charge ?? 0, reps })),
@@ -133,7 +140,7 @@ export function etape(b: BlocSeance): Cible | null {
 }
 
 /** Le premier bloc à faire en partant de celui-ci (inclus), puis en revenant au début. Null si tout est fait. */
-function prochainBloc(s: SeanceEnCours, depuis: string): string | null {
+export function prochainBloc(s: SeanceEnCours, depuis: string): string | null {
   const i = s.blocs.findIndex((b) => b.id === depuis)
   return [...s.blocs.slice(i), ...s.blocs.slice(0, i)].find((b) => !blocFini(b))?.id ?? null
 }
@@ -177,28 +184,43 @@ export function valider(s: SeanceEnCours, c: Cible, maintenant: number): SeanceE
   }
 }
 
-const heures = (s: Seance) => s.blocs.flatMap((b) => b.exercices.flatMap((e) => e.series.map((x) => x.faite)))
+/** La dernière série validée, pour la corriger même quand l'écran est passé à l'exercice suivant. */
+export function derniereValidee(s: Seance): (Cible & { faite: number }) | null {
+  const faites = s.blocs.flatMap((b) =>
+    b.exercices.flatMap((e) => e.series.map((x, i) => ({ id: e.prevu.id, serie: i, chauffe: false, faite: x.faite }))),
+  )
+  const derniere = faites.reduce((a, b) => (b.faite > a.faite ? b : a))
+  return derniere.faite ? derniere : null
+}
 
 /** Annule une validation. Si c'était la dernière série faite, le repos qu'elle avait lancé s'arrête aussi. */
 export function devalider(s: SeanceEnCours, c: Cible): SeanceEnCours {
   const n = marquer(s, c, 0)
   if (c.chauffe) return n
-  const bloc = blocDe(s, c.id)
-  const heure = bloc.exercices.find((e) => e.prevu.id === c.id)!.series[c.serie].faite
-  return { ...n, bloc: bloc.id, repos: heure === Math.max(...heures(s)) ? null : s.repos }
+  const derniere = derniereValidee(s)
+  const etaitLaDerniere = derniere?.id === c.id && derniere.serie === c.serie
+  return { ...n, bloc: blocDe(s, c.id).id, repos: etaitLaDerniere ? null : s.repos }
 }
 
-/** Change une série. La nouvelle charge suit sur les séries restantes qui avaient la même. */
+/**
+ * Change une série. La nouvelle charge suit sur les séries restantes qui avaient la même.
+ * Les reps ne suivent que la première fois : ensuite, chaque série montre les siennes de la dernière séance.
+ */
 export function regler(s: SeanceEnCours, c: Cible, valeurs: { charge?: number; reps?: number }): SeanceEnCours {
   return majExercice(s, c.id, (e) => {
-    const avant = e.series[c.serie].charge
+    const avant = e.series[c.serie]
+    const premiereFois = !e.dernieres[avant.exercice]?.memeEmplacement
     const series = e.series.map((x, i) => {
       if (i === c.serie) return { ...x, ...valeurs }
-      const suit = valeurs.charge !== undefined && i > c.serie && !x.faite && x.charge === avant
-      return suit ? { ...x, charge: valeurs.charge! } : x
+      if (i < c.serie || x.faite || x.exercice !== avant.exercice) return x
+      return {
+        ...x,
+        charge: x.charge === avant.charge ? (valeurs.charge ?? x.charge) : x.charge,
+        reps: premiereFois && x.reps === avant.reps ? (valeurs.reps ?? x.reps) : x.reps,
+      }
     })
     const n = { ...e, series }
-    return series[0].charge === e.series[0].charge ? n : avecChauffe(n, s.catalogue)
+    return commence(e) || series[0].charge === e.series[0].charge ? n : avecChauffe(n, s.catalogue)
   })
 }
 
@@ -235,10 +257,14 @@ export const masquerChauffe = (s: SeanceEnCours, id: string, oui: boolean) =>
 /** La fin est l'heure de la dernière série : oublier de clôturer ne fausse pas la durée. */
 export function terminer(s: SeanceEnCours, maintenant: number): Seance {
   const { bloc: _bloc, repos: _repos, ...seance } = s
-  return { ...seance, fin: Math.max(...heures(s)) || maintenant }
+  return { ...seance, fin: derniereValidee(s)?.faite ?? maintenant }
 }
 
 // --- Durée ---
+
+/** Durée visée et durée maximale d'une séance, en ms. */
+export const OBJECTIF = 70 * 60_000
+export const MAXIMUM = 80 * 60_000
 
 // shortcut: rythme moyen fixe, à caler sur les vraies séances quand il y en aura assez
 const REP = 3

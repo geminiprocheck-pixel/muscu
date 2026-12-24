@@ -5,14 +5,13 @@ export const resteMs = (r: Repos, maintenant: number) => r.pause ?? r.fin - main
 
 export const lancer = (secondes: number, maintenant: number): Repos => ({
   fin: maintenant + secondes * 1000,
-  duree: secondes * 1000,
   pause: null,
 })
 
 /** +15 s ou -15 s. Une fois le repos fini, ajouter du temps repart de maintenant. */
 export function ajouter(r: Repos, secondes: number, maintenant: number): Repos {
   const reste = Math.max(0, Math.max(0, resteMs(r, maintenant)) + secondes * 1000)
-  return { fin: maintenant + reste, duree: Math.max(r.duree, reste), pause: r.pause === null ? null : reste }
+  return { fin: maintenant + reste, pause: r.pause === null ? null : reste }
 }
 
 export const basculerPause = (r: Repos, maintenant: number): Repos =>

@@ -5,9 +5,11 @@ import {
   blocAffiche,
   demarrer,
   derniereFois,
+  derniereValidee,
   devalider,
   dureeRestante,
   etape,
+  joursAvant,
   masquerChauffe,
   presse,
   presser,
@@ -57,10 +59,16 @@ describe('départ', () => {
 
   test('ensuite : valeurs série par série de la dernière fois', () => {
     let s = depart()
+    // La toute première fois, charge et reps suivent sur les séries restantes.
     s = regler(s, { id: 'lundi-2', serie: 0, chauffe: false }, { charge: 24, reps: 8 })
     s = regler(s, { id: 'lundi-2', serie: 2, chauffe: false }, { charge: 20, reps: 7 })
+    const reglages = (x: Seance) => exo(x, 'lundi-2').series.map((y) => [y.charge, y.reps])
+    expect(reglages(s)).toEqual([[24, 8], [24, 8], [20, 7]])
     const suivante = depart(LUNDI, [finie(s)])
-    expect(exo(suivante, 'lundi-2').series.map((x) => [x.charge, x.reps])).toEqual([[24, 8], [24, 6], [20, 7]])
+    expect(reglages(suivante)).toEqual([[24, 8], [24, 8], [20, 7]])
+    // Ensuite, chaque série garde ses reps à elle.
+    const plus = regler(suivante, { id: 'lundi-2', serie: 0, chauffe: false }, { reps: 9 })
+    expect(reglages(plus)).toEqual([[24, 9], [24, 8], [20, 7]])
     expect(charges(suivante, 'lundi-6b')).toEqual([30, 30, 30])
   })
 
@@ -133,6 +141,23 @@ describe('dérouler', () => {
     s = valider(s, etape(blocAffiche(s))!, T + 91 * MIN)
     expect(devalider(s, { id: 'lundi-1', serie: 0, chauffe: false }).repos).not.toBeNull()
   })
+})
+
+test('la séance proposée est celle du jour, sinon la prochaine', () => {
+  const ordre = (iso: string, passees: Seance[] = []) =>
+    MODELES.map((m) => joursAvant(m, passees, new Date(iso).getTime()))
+  expect(ordre('2026-12-21T18:00')).toEqual([0, 2, 4]) // lundi
+  expect(ordre('2026-12-24T18:00')).toEqual([4, 6, 1]) // jeudi
+  expect(ordre('2026-12-27T18:00')).toEqual([1, 3, 5]) // dimanche
+  const faite = { ...finie(depart()), debut: new Date('2026-12-21T07:00').getTime() }
+  expect(ordre('2026-12-21T18:00', [faite])).toEqual([7, 2, 4])
+  expect(ordre('2026-12-28T18:00', [faite])).toEqual([0, 2, 4])
+})
+
+test('la dernière série validée se retrouve, même dans le bloc précédent', () => {
+  expect(derniereValidee(depart())).toBeNull()
+  const s = jusqua(depart(), 'lundi-2 é1')
+  expect(derniereValidee(s)).toMatchObject({ id: 'lundi-1', serie: 3 })
 })
 
 describe('changer la charge', () => {

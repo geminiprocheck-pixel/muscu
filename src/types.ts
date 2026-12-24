@@ -85,7 +85,6 @@ export interface SerieChauffe extends ChargeReps {
 }
 
 export interface Derniere {
-  le: number
   seance: string
   /** Vrai si c'était au même emplacement du programme (même jour, même objectif). */
   memeEmplacement: boolean
@@ -123,8 +122,6 @@ export interface Seance {
 export interface Repos {
   /** Heure de fin. Le temps restant se calcule toujours à partir d'elle. */
   fin: number
-  /** Durée prévue, en ms. */
-  duree: number
   /** Temps restant au moment de la pause, null si le repos tourne. */
   pause: number | null
 }
