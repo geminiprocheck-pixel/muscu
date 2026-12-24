@@ -18,6 +18,12 @@ const TRACES = {
   echange: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7',
   haltere: 'M4 9.5v5M7.5 7v10M16.5 7v10M20 9.5v5M7.5 12h9',
   chrono: 'M12 9v4.5l3 1.8M9.5 3h5M12 5.5a8 8 0 1 0 .01 0z',
+  calendrier: 'M5 6h14v14H5zM5 10.5h14M9 3.5V7M15 3.5V7',
+  monter: 'M12 19V5M6 11l6-6 6 6',
+  descendre: 'M12 5v14M6 13l6 6 6-6',
+  suite: 'M9 5l7 7-7 7',
+  derouler: 'M7 10l5 5 5-5',
+  douleur: 'M13 3L6 13.5h5L10 21l8-11h-5.5z',
 }
 
 export function Icone({ nom }: { nom: keyof typeof TRACES }) {
@@ -136,6 +142,100 @@ export function Compteur(props: {
         <Icone nom="plus" />
       </button>
     </div>
+  )
+}
+
+/** Un texte court, enregistré en quittant le champ. */
+export function Champ(props: { nom: string; valeur: string; aide?: string; changer: (v: string) => void }) {
+  return (
+    <label className="champ">
+      <span>{props.nom}</span>
+      <input
+        key={props.valeur}
+        defaultValue={props.valeur}
+        placeholder={props.aide}
+        autoComplete="off"
+        enterKeyHint="done"
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onBlur={(e) => {
+          const v = e.target.value.trim()
+          if (v !== props.valeur) props.changer(v)
+        }}
+      />
+    </label>
+  )
+}
+
+export function Liste<T extends string>(props: {
+  nom: string
+  valeur: T
+  options: [valeur: T, etiquette: string][]
+  changer: (v: T) => void
+}) {
+  return (
+    <label className="champ">
+      <span>{props.nom}</span>
+      <select value={props.valeur} onChange={(e) => props.changer(e.target.value as T)}>
+        {props.options.map(([v, etiquette]) => (
+          <option key={v} value={v}>
+            {etiquette}
+          </option>
+        ))}
+      </select>
+      <Icone nom="derouler" />
+    </label>
+  )
+}
+
+/** Demande avant de supprimer. Le bouton dit ce qui va se passer. */
+export function Confirmer(props: {
+  titre: string
+  texte: string
+  action: string
+  confirmer: () => void
+  fermer: () => void
+}) {
+  return (
+    <Feuille titre={props.titre} fermer={props.fermer}>
+      <p>{props.texte}</p>
+      <div className="feuille-actions">
+        <button className="secondaire danger" onClick={props.confirmer}>
+          {props.action}
+        </button>
+        <button className="secondaire" onClick={props.fermer}>
+          Annuler
+        </button>
+      </div>
+    </Feuille>
+  )
+}
+
+/** Note libre, sur plusieurs lignes. */
+export function SaisieNote(props: {
+  titre: string
+  aide: string
+  exemple?: string
+  valeur: string
+  enregistrer: (note: string) => void
+  fermer: () => void
+}) {
+  const [texte, setTexte] = useState(props.valeur)
+  return (
+    <Feuille titre={props.titre} fermer={props.fermer} haute>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          props.enregistrer(texte.trim())
+          props.fermer()
+        }}
+      >
+        <label className="zone-note">
+          {props.aide}
+          <textarea rows={3} value={texte} placeholder={props.exemple} onChange={(e) => setTexte(e.target.value)} />
+        </label>
+        <button className="principal">Enregistrer la note</button>
+      </form>
+    </Feuille>
   )
 }
 

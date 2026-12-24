@@ -15,6 +15,7 @@ type BlocSeance = Bloc<ExerciceSeance>
 
 /** Nombre de jours avant la prochaine séance de ce modèle : 0 aujourd'hui, 7 si celle du jour est déjà faite. */
 export function joursAvant(m: Modele, passees: Seance[], maintenant: number): number {
+  if (!m.jour) return 8 // sans jour fixe : après toutes les autres
   const date = (ms: number) => new Date(ms).toDateString()
   const jours = (m.jour - (new Date(maintenant).getDay() || 7) + 7) % 7
   const faite = passees.some((s) => s.modele === m.id && date(s.debut) === date(maintenant))
@@ -29,6 +30,7 @@ export function derniereFois(historique: Seance[], emplacement: string, exercice
       const series = e.series.filter((x) => x.faite && x.exercice === exercice)
       if (!series.length) continue
       const derniere: Derniere = {
+        le: s.debut,
         seance: s.nom,
         memeEmplacement: e.prevu.id === emplacement,
         series: series.map(({ charge, reps }) => ({ charge: charge ?? 0, reps })),
@@ -38,6 +40,16 @@ export function derniereFois(historique: Seance[], emplacement: string, exercice
     }
   }
   return ailleurs
+}
+
+/** Date de la douleur signalée la dernière fois que cet exercice a été tenté, sinon null. */
+export function douleurRecente(historique: Seance[], exercice: string): number | null {
+  const derniere = historique.find(
+    (s) =>
+      s.douleurs?.includes(exercice) ||
+      s.blocs.some((b) => b.exercices.some((e) => e.series.some((x) => x.faite && x.exercice === exercice))),
+  )
+  return derniere?.douleurs?.includes(exercice) ? derniere.debut : null
 }
 
 export function demarrer(
@@ -63,9 +75,12 @@ export function demarrer(
       ...b,
       exercices: b.exercices.map((prevu) => {
         const dernieres: Record<string, Derniere> = {}
+        const rappels: Record<string, number> = {}
         for (const id of [prevu.exercice, ...prevu.alternatives.map((a) => a.exercice)]) {
           const d = derniereFois(historique, prevu.id, id)
           if (d) dernieres[id] = d
+          const douleur = douleurRecente(historique, id)
+          if (douleur) rappels[id] = douleur
         }
         const vide: ExerciceSeance = {
           prevu,
@@ -75,6 +90,7 @@ export function demarrer(
           chauffeMasquee: false,
           series: [],
           retire: false,
+          rappels,
         }
         return choisir(vide, prevu.exercice, catalogue)
       }),
@@ -88,16 +104,17 @@ export function demarrer(
 function choisir(e: ExerciceSeance, id: string, catalogue: Seance['catalogue']): ExerciceSeance {
   const { prevu } = e
   const derniere = e.dernieres[id]
-  const prevue =
-    id === prevu.exercice ? prevu.charge : (prevu.alternatives.find((a) => a.exercice === id)?.charge ?? null)
+  const plan = id === prevu.exercice ? prevu : prevu.alternatives.find((a) => a.exercice === id)
+  // Une charge changée dans le programme depuis la dernière séance passe devant.
+  const reprendre = derniere?.memeEmplacement && (plan?.chargeLe ?? 0) <= (derniere.le ?? Infinity)
   const faites = e.series.filter((s) => s.faite).length
   let rang = 0
   const series = Array.from({ length: prevu.series }, (_, i): Serie => {
     if (e.series[i]?.faite) return e.series[i]
-    const avant = derniere?.memeEmplacement ? derniere.series[Math.min(rang++, derniere.series.length - 1)] : null
+    const avant = reprendre ? derniere.series[Math.min(rang++, derniere.series.length - 1)] : null
     return {
       exercice: id,
-      charge: avant?.charge ?? prevue ?? derniere?.series[0].charge ?? null,
+      charge: avant?.charge ?? plan?.charge ?? derniere?.series[0].charge ?? null,
       // Première fois : le bas de la fourchette, pour ne pas inventer une progression.
       reps: avant?.reps ?? prevu.reps[0],
       faite: 0,
@@ -249,6 +266,18 @@ export function presser(s: SeanceEnCours, oui: boolean): SeanceEnCours {
     })),
   }
   return { ...n, bloc: prochainBloc(n, s.bloc) ?? s.bloc }
+}
+
+export const noterSerie = (s: SeanceEnCours, c: Cible, note: string) =>
+  majExercice(s, c.id, (e) => ({ ...e, series: e.series.map((x, i) => (i === c.serie ? { ...x, note } : x)) }))
+
+/** Signale une douleur sur un exercice, ou l'annule. */
+export function basculerDouleur(s: SeanceEnCours, exercice: string): SeanceEnCours {
+  const avant = s.douleurs ?? []
+  return {
+    ...s,
+    douleurs: avant.includes(exercice) ? avant.filter((x) => x !== exercice) : [...avant, exercice],
+  }
 }
 
 export const masquerChauffe = (s: SeanceEnCours, id: string, oui: boolean) =>

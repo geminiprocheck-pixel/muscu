@@ -5,6 +5,7 @@ import { Accueil } from './ecrans/Accueil'
 import { Aide } from './ecrans/Aide'
 import { Installation } from './ecrans/Installation'
 import { annonce, Minuteurs, resumeMinuteur, secondesAffichees } from './ecrans/Minuteurs'
+import { Programme } from './ecrans/Programme'
 import { EcranSeance } from './ecrans/Seance'
 import { charge, mmss } from './format'
 import { calage, etat } from './minuteurs'
@@ -48,6 +49,7 @@ function useSignaux(phase: string | null, secondes: number, changer: (avant: str
 const ONGLETS = [
   ['#/', 'haltere', 'Séance'],
   ['#/minuteurs', 'chrono', 'Minuteurs'],
+  ['#/programme', 'calendrier', 'Programme'],
 ] as const
 
 interface Signal {
@@ -61,7 +63,7 @@ export function App() {
   const route = useRoute()
   /** undefined pendant la lecture, null s'il n'y a pas de séance en cours. */
   const [seance, setSeance] = useState<SeanceEnCours | null>()
-  const [panne, setPanne] = useState<'lecture' | 'ecriture' | null>(null)
+  const [panne, setPanne] = useState<'lecture' | 'ecriture' | 'changement' | null>(null)
   const [signal, setSignal] = useState<Signal | null>(null)
   const [avisEcranVu, setAvisEcranVu] = useState(false)
   const [inviter, setInviter] = useState(() => !estInstallee() && !localStorage.getItem('sans-installer'))
@@ -173,8 +175,22 @@ export function App() {
     )
   const agir = (f: (s: SeanceEnCours) => SeanceEnCours) => setSeance((s) => s && f(s))
 
+  /** Pour tout ce qui n'est pas la séance en cours : prévenir si le changement n'a pas pu être gardé. */
+  const garder = (p: PromiseLike<unknown>) => {
+    p.then(undefined, () => setPanne('changement'))
+  }
+
   const avis = (
     <>
+      {panne === 'changement' && (
+        <div className="avis fort" role="alert">
+          <Icone nom="alerte" />
+          <p>Ton dernier changement n’est pas enregistré. Recommence.</p>
+          <button className="carre" onClick={() => setPanne(null)} aria-label="Masquer ce message">
+            <Icone nom="croix" />
+          </button>
+        </div>
+      )}
       {panne === 'ecriture' && (
         <div className="avis fort" role="alert">
           <Icone nom="alerte" />
@@ -246,6 +262,18 @@ export function App() {
           avis={minuteur && avis}
           onglets={onglets('#/minuteurs')}
         />
+      ) : route.startsWith('#/programme') ? (
+        <Programme
+          route={route}
+          ecrire={garder}
+          avis={
+            <>
+              {avis}
+              {seance && <p className="info">Séance en cours : tes changements compteront à la prochaine.</p>}
+            </>
+          }
+          onglets={onglets('#/programme')}
+        />
       ) : route === '#/seance' && seance ? (
         <EcranSeance
           key={seance.id}
@@ -260,7 +288,7 @@ export function App() {
           }
           sansRepos={rythme}
           noter={(id, note) => {
-            db.exercices.update(id, { note }).catch(() => setPanne('ecriture'))
+            garder(db.exercices.update(id, { note }))
             agir((s) => ({ ...s, catalogue: { ...s.catalogue, [id]: { ...s.catalogue[id], note } } }))
           }}
           cloturer={() => quitter(cloturer(seance, Date.now()))}

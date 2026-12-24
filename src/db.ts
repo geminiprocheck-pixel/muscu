@@ -36,13 +36,15 @@ db.on('populate', async (tx) => {
   await tx.table('poids').add({ date: jourLocal(), kg: POIDS_INITIAL })
 })
 
+export const poidsActuel = async () => (await db.poids.orderBy('date').last())?.kg ?? POIDS_INITIAL
+
 export async function nouvelleSeance(modele: Modele, maintenant: number): Promise<SeanceEnCours> {
   const [exercices, historique, poids] = await Promise.all([
     db.exercices.toArray(),
     db.seances.orderBy('debut').reverse().toArray(),
-    db.poids.orderBy('date').last(),
+    poidsActuel(),
   ])
-  const s = demarrer(modele, exercices, historique, poids?.kg ?? POIDS_INITIAL, maintenant)
+  const s = demarrer(modele, exercices, historique, poids, maintenant)
   await db.enCours.add(s)
   return s
 }

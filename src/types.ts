@@ -1,14 +1,16 @@
-export type Muscle =
-  | 'Dos'
-  | 'Pectoraux'
-  | 'Épaules'
-  | 'Biceps'
-  | 'Triceps'
-  | 'Quadriceps'
-  | 'Ischios'
-  | 'Fessiers'
-  | 'Mollets'
-  | 'Abdos'
+export const MUSCLES = [
+  'Dos',
+  'Pectoraux',
+  'Épaules',
+  'Biceps',
+  'Triceps',
+  'Quadriceps',
+  'Ischios',
+  'Fessiers',
+  'Mollets',
+  'Abdos',
+] as const
+export type Muscle = (typeof MUSCLES)[number]
 
 /** Ce que désigne le nombre de kilos affiché. */
 export type TypeCharge =
@@ -46,10 +48,18 @@ export interface Prevu {
   reps: [min: number, max: number]
   /** null = à définir à la première séance. */
   charge: number | null
+  /** Quand la charge a été changée dans le programme : elle passe alors devant celle de la dernière séance. */
+  chargeLe?: number
   echauffement: Protocole
   facultatif: boolean
   consigne: string
-  alternatives: { exercice: string; charge: number | null }[]
+  alternatives: Alternative[]
+}
+
+export interface Alternative {
+  exercice: string
+  charge: number | null
+  chargeLe?: number
 }
 
 /** Un exercice seul, ou un superset s'il y en a plusieurs. Le repos vient à la fin du tour. */
@@ -77,6 +87,7 @@ export interface Serie {
   reps: number
   /** Heure de validation, 0 si la série n'est pas faite. */
   faite: number
+  note?: string
 }
 
 /** À part des vraies séries : l'échauffement ne peut entrer ni dans le volume, ni dans les records. */
@@ -85,6 +96,8 @@ export interface SerieChauffe extends ChargeReps {
 }
 
 export interface Derniere {
+  /** Absent des séances commencées avant l'étape 4. */
+  le?: number
   seance: string
   /** Vrai si c'était au même emplacement du programme (même jour, même objectif). */
   memeEmplacement: boolean
@@ -103,6 +116,8 @@ export interface ExerciceSeance {
   series: Serie[]
   /** Retiré par « Je suis pressé ». */
   retire: boolean
+  /** Exercices où une douleur a été signalée la dernière fois, avec la date. */
+  rappels?: Record<string, number>
 }
 
 /** Tout est copié au départ : modifier le programme ensuite n'altère jamais l'historique. */
@@ -117,6 +132,9 @@ export interface Seance {
   poids: number
   catalogue: Record<string, Exercice>
   blocs: Bloc<ExerciceSeance>[]
+  note?: string
+  /** Exercices où une douleur a été signalée pendant cette séance. */
+  douleurs?: string[]
 }
 
 export interface Repos {

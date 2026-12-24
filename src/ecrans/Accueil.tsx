@@ -14,7 +14,10 @@ const lire = async () => {
   return {
     passees,
     noms: Object.fromEntries(exercices.map((e) => [e.id, e.nom])),
-    modeles: modeles.map((m) => ({ ...m, duree: dureeRestante(demarrer(m, exercices, [], 0, 0)) * 1000 })),
+    modeles: modeles.map((m) => ({
+      ...m,
+      duree: m.blocs.length ? dureeRestante(demarrer(m, exercices, [], 0, 0)) * 1000 : 0,
+    })),
   }
 }
 
@@ -32,10 +35,25 @@ export function Accueil(props: {
     [donnees, jour],
   )
   if (!donnees) return null
+  if (!donnees.modeles.length && !props.enCours)
+    return (
+      <div className="ecran accueil">
+        <main className="corps">
+          <h1 className="titre-page">Aucune séance au programme</h1>
+          <p>Ajoute une séance et ses exercices pour commencer.</p>
+        </main>
+        <footer className="dock">
+          <a className="principal" href="#/programme">
+            Ouvrir le programme
+          </a>
+        </footer>
+        {props.onglets}
+      </div>
+    )
 
   const proposee = donnees.modeles.toSorted((a, b) => attentes.get(a.id)! - attentes.get(b.id)!)[0]
   const choisie = donnees.modeles.find((m) => m.id === choix) ?? proposee
-  const attente = attentes.get(proposee.id)
+  const attente = proposee && attentes.get(proposee.id)
   const { enCours } = props
 
   return (
@@ -66,7 +84,9 @@ export function Accueil(props: {
         <>
           <main className="corps">
             <h1>
-              {attente === 0
+              {!proposee.jour
+                ? 'Choisis ta séance'
+                : attente === 0
                 ? 'Séance du jour'
                 : attente === 1
                   ? 'Prochaine séance : demain'
@@ -110,7 +130,7 @@ export function Accueil(props: {
             </div>
           </main>
           <footer className="dock">
-            <button className="principal" onClick={() => props.commencer(choisie)}>
+            <button className="principal" onClick={() => props.commencer(choisie)} disabled={!choisie.blocs.length}>
               Démarrer : {choisie.nom}
             </button>
           </footer>

@@ -368,7 +368,7 @@ a.carre {
 .numero {
   display: inline-block;
   min-width: 1.9em;
-  margin-right: 8px;
+  margin-right: 4px;
   padding: 0 0.3em;
   border-radius: 6px;
   text-align: center;
@@ -387,8 +387,38 @@ a.carre {
 }
 .note {
   margin-top: 4px;
-  padding-left: 0;
   white-space: pre-line;
+}
+/* Objectif et dernière fois à gauche, « Douleur » à droite sur la même hauteur. */
+.contexte {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-right: -8px;
+}
+.contexte p {
+  grid-column: 1;
+}
+.douleur {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 64px;
+  padding: 0 4px;
+  color: var(--texte-2);
+  background: transparent;
+  font-size: 0.875rem;
+  line-height: 1.1;
+}
+.douleur .icone {
+  width: 22px;
+  height: 22px;
+}
+.douleur[aria-pressed='true'] {
+  color: var(--fond);
+  background: var(--danger);
 }
 .signal {
   display: flex;
@@ -448,6 +478,16 @@ a.carre {
   border-color: var(--maintenant);
   color: var(--encre);
   background: var(--maintenant);
+}
+.case.notee::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .case.choisie {
   outline: 3px solid var(--texte);
@@ -603,6 +643,9 @@ a.carre {
 }
 .fin dl {
   margin: 24px 0;
+}
+.fin .zone-note {
+  margin-top: 24px;
 }
 .fin dl div {
   display: flex;
@@ -794,11 +837,18 @@ label:has(input[type='radio']:focus-visible) {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.champ input,
+.champ input:not([type='checkbox']),
 .champ select {
-  flex: 0 1 200px;
   min-height: 52px;
   padding: 0 12px;
+}
+.champ select {
+  padding-right: 40px;
+}
+.champ > .icone {
+  margin: 0 12px 0 -44px;
+  pointer-events: none;
+  color: var(--texte-2);
 }
 .raccourcis {
   display: grid;
@@ -863,6 +913,178 @@ label:has(input[type='radio']:focus-visible) {
 }
 .repos.vide > * {
   color: var(--texte-2);
+}
+
+/* --- Programme --- */
+
+.info {
+  padding: 10px 16px;
+  color: var(--texte-2);
+  border-bottom: 1px solid var(--trait);
+}
+.lignes li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--trait);
+}
+.lignes li.liee {
+  border-top: 0;
+}
+.lignes li > .icone {
+  color: var(--texte-2);
+}
+.fiche-titre:has(+ .compteur) {
+  padding-bottom: 12px;
+}
+.lignes a {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  min-height: 60px;
+  padding: 9px 0;
+  text-decoration: none;
+}
+.lignes b {
+  font-size: 1.1875rem;
+  line-height: 1.25;
+}
+.lignes a span {
+  color: var(--texte-2);
+}
+.lignes .numero {
+  font-style: normal;
+}
+.fleches {
+  display: flex;
+  gap: 6px;
+}
+.fleches button {
+  width: 48px;
+  padding: 0;
+  background: var(--touche-fond);
+}
+.bilan {
+  padding: 14px 0;
+  color: var(--texte-2);
+}
+.actions-page {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.actions-page.separe {
+  margin-top: 36px;
+  padding-top: 16px;
+  border-top: 1px solid var(--trait);
+}
+.corps > .secondaire,
+.actions-page .secondaire,
+.resultats .secondaire {
+  width: 100%;
+  min-height: 52px;
+  background: var(--touche-fond);
+}
+.corps > .champ ~ h2,
+.corps > .compteur ~ h2 {
+  margin: 32px 0 10px;
+}
+.apercu {
+  padding: 4px 0 8px;
+  color: var(--texte-2);
+}
+.chauffe-perso .compteur + .compteur {
+  border-top: 0;
+  padding-top: 0;
+}
+.chauffe-perso .discret {
+  margin: -6px 0 4px -14px;
+  color: var(--texte-2);
+}
+.champ {
+  min-height: 60px;
+}
+.champ input:not([type='checkbox']),
+.champ select {
+  flex: 1 1 60%;
+  min-width: 0;
+}
+.champ > span {
+  flex: 0 0 auto;
+}
+.champ:has([type='checkbox']) > span {
+  flex: 1;
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 2px solid var(--trait);
+  border-radius: 12px;
+  color: var(--texte);
+  background: var(--fond);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 36px;
+  margin: 0;
+  border: 2px solid var(--trait);
+  border-radius: 18px;
+  background: transparent;
+}
+input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--trait);
+  transition: translate 0.15s ease-out;
+}
+input[type='checkbox']:checked {
+  border-color: var(--maintenant);
+  background: var(--maintenant);
+}
+input[type='checkbox']:checked::after {
+  translate: 26px 0;
+  background: var(--encre);
+}
+h3 {
+  margin: 0;
+  padding: 16px 0 4px;
+  color: var(--texte-2);
+  font-size: 1rem;
+  font-weight: 650;
+}
+.recherche {
+  height: 52px;
+  padding: 0 14px;
+}
+.resultats {
+  max-height: 52dvh;
+  margin: 8px -16px 0;
+  padding: 0 16px 8px;
+  overflow-y: auto;
+}
+.resultats section button {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--trait);
+  background: transparent;
+  font-size: 1.125rem;
+  text-align: left;
+}
+.resultats > .secondaire {
+  margin-top: 16px;
 }
 
 /* --- Panneaux --- */
@@ -998,7 +1220,7 @@ textarea {
 }
 .zone-note {
   display: block;
-  margin-bottom: 12px;
+  margin: 0 0 12px;
   color: var(--texte-2);
 }
 textarea {

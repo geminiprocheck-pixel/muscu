@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { chauffeInadaptee } from '../calculs'
-import { Feuille, Icone, Saisie } from '../composants'
+import { Confirmer, Feuille, Icone, Saisie, SaisieNote } from '../composants'
 import {
   charge,
   chargeCourte,
@@ -14,6 +14,7 @@ import {
 } from '../format'
 import { ajouter, basculerPause, lancer, resteMs } from '../repos'
 import {
+  basculerDouleur,
   blocAffiche,
   blocFini,
   type Cible,
@@ -24,6 +25,7 @@ import {
   etape,
   masquerChauffe,
   MAXIMUM,
+  noterSerie,
   OBJECTIF,
   presse,
   presser,
@@ -69,7 +71,7 @@ const compter = (s: SeanceEnCours) => {
 export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, noter, cloturer, supprimer }: Props) {
   // Série choisie à la main pour la corriger ou la préparer. Sinon, c'est la prochaine.
   const [choix, setChoix] = useState<Cible | null>(null)
-  const [ouvert, setOuvert] = useState<'plan' | 'machine' | 'charge' | 'reps' | null>(null)
+  const [ouvert, setOuvert] = useState<'plan' | 'machine' | 'charge' | 'reps' | 'noteSerie' | 'noteSeance' | null>(null)
   const [noteDe, setNoteDe] = useState<Exercice | null>(null)
   // Une séance oubliée depuis des heures se rouvre sur « Terminer » : la durée s'arrête à la dernière série.
   const [fin, setFin] = useState(
@@ -77,7 +79,18 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
   )
   const dernierAppui = useRef(-Infinity)
 
-  if (fin) return <Fin s={s} maintenant={maintenant} cloturer={cloturer} supprimer={supprimer} revenir={() => setFin(false)} />
+  const noterSeance = (note: string) => agir((x) => ({ ...x, note }))
+  if (fin)
+    return (
+      <Fin
+        s={s}
+        maintenant={maintenant}
+        cloturer={cloturer}
+        supprimer={supprimer}
+        noter={noterSeance}
+        revenir={() => setFin(false)}
+      />
+    )
 
   const bloc = blocAffiche(s)
   const prochaine = etape(bloc)
@@ -137,6 +150,7 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
             cible={cible}
             choisir={(c) => setChoix(memeCible(c, prochaine) ? null : c)}
             noter={() => setNoteDe(s.catalogue[x.exercice])}
+            douleur={() => agir((y) => basculerDouleur(y, x.exercice))}
             afficherChauffe={() => agir((y) => masquerChauffe(y, x.prevu.id, false))}
           />
         ))}
@@ -160,15 +174,22 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
           <>
             <div className="dock-titre">
               <p>
-                {superset && <b className="numero actif">{numero(s, bloc, e)}</b>}
+                {superset && <b className="numero actif">{numero(s, bloc, e)}</b>}{' '}
                 {cible.chauffe
                   ? `Échauffement ${cible.serie + 1} sur ${e.chauffe.length}`
                   : `${enRepos && !choix ? 'Ensuite : série' : 'Série'} ${cible.serie + 1} sur ${e.series.length}`}
               </p>
-              <button className="discret" onClick={() => setOuvert('machine')}>
-                <Icone nom="echange" />
-                Machine prise
-              </button>
+              {!cible.chauffe && e.series[cible.serie].faite > 0 ? (
+                <button className="discret" onClick={() => setOuvert('noteSerie')}>
+                  <Icone nom="crayon" />
+                  Note de la série
+                </button>
+              ) : (
+                <button className="discret" onClick={() => setOuvert('machine')}>
+                  <Icone nom="echange" />
+                  Machine prise
+                </button>
+              )}
             </div>
             {cible.chauffe ? (
               <Chauffe e={e} cible={cible} type={s.catalogue[e.exercice].type} />
@@ -204,7 +225,17 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
       </footer>
 
       {ouvert === 'plan' && (
-        <Plan s={s} agir={agir} fermer={fermer} allerA={allerA} terminer={() => { fermer(); setFin(true) }} />
+        <Plan
+          s={s}
+          agir={agir}
+          fermer={fermer}
+          allerA={allerA}
+          noter={() => setOuvert('noteSeance')}
+          terminer={() => {
+            fermer()
+            setFin(true)
+          }}
+        />
       )}
       {ouvert === 'machine' && e && (
         <MachinePrise
@@ -226,7 +257,35 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
       {(ouvert === 'charge' || ouvert === 'reps') && cible && e && (
         <SaisieSerie s={s} e={e} cible={cible} quoi={ouvert} agir={agir} fermer={fermer} />
       )}
-      {noteDe && <Note exercice={noteDe} fermer={() => setNoteDe(null)} enregistrer={(n) => noter(noteDe.id, n)} />}
+      {ouvert === 'noteSerie' && cible && e && (
+        <SaisieNote
+          titre={`Note, série ${cible.serie + 1}`}
+          aide="Ce qui s’est passé sur cette série"
+          exemple="Dernière rep forcée, prise qui glisse…"
+          valeur={e.series[cible.serie].note ?? ''}
+          enregistrer={(note) => agir((x) => noterSerie(x, cible, note))}
+          fermer={fermer}
+        />
+      )}
+      {ouvert === 'noteSeance' && (
+        <SaisieNote
+          titre="Note de séance"
+          aide="Forme, sommeil, contexte"
+          valeur={s.note ?? ''}
+          enregistrer={noterSeance}
+          fermer={fermer}
+        />
+      )}
+      {noteDe && (
+        <SaisieNote
+          titre={noteDe.nom}
+          aide="Note permanente, affichée à chaque séance"
+          exemple="Siège cran 4, prise large…"
+          valeur={noteDe.note}
+          enregistrer={(n) => noter(noteDe.id, n)}
+          fermer={() => setNoteDe(null)}
+        />
+      )}
     </div>
   )
 }
@@ -295,6 +354,7 @@ function Fiche(props: {
   cible: Cible | null
   choisir: (c: Cible) => void
   noter: () => void
+  douleur: () => void
   afficherChauffe: () => void
 }) {
   const { s, e } = props
@@ -307,6 +367,8 @@ function Fiche(props: {
   useEffect(() => {
     if (actif) ref.current!.scrollIntoView({ block: 'nearest' })
   }, [actif])
+  const douleur = s.douleurs?.includes(e.exercice) ?? false
+  const rappel = e.rappels?.[e.exercice]
   const chauffe = commence(e) ? [] : e.chauffe
   const inadaptee =
     chauffe.length > 0 && !e.chauffeMasquee && e.exercice === e.prevu.exercice
@@ -328,7 +390,7 @@ function Fiche(props: {
     <section className={detail ? 'fiche' : 'fiche repliee'} ref={ref}>
       <div className="fiche-titre">
         <h1>
-          {props.numero && <b className={actif ? 'numero actif' : 'numero'}>{props.numero}</b>}
+          {props.numero && <b className={actif ? 'numero actif' : 'numero'}>{props.numero}</b>}{' '}
           {ex.nom}
         </h1>
         {detail && (
@@ -342,7 +404,7 @@ function Fiche(props: {
         )}
       </div>
       {detail && (
-        <>
+        <div className="contexte">
           <p className="objectif">
             <b>
               {e.prevu.series} × {fourchette(e.prevu.reps)}
@@ -360,8 +422,18 @@ function Fiche(props: {
               'Première fois'
             )}
           </p>
-          {ex.note && <p className="note">{ex.note}</p>}
-        </>
+          <button className="douleur" aria-pressed={douleur} onClick={props.douleur}>
+            <Icone nom="douleur" />
+            Douleur
+          </button>
+        </div>
+      )}
+      {detail && ex.note && <p className="note">{ex.note}</p>}
+      {detail && rappel && (
+        <p className="signal">
+          <Icone nom="douleur" />
+          Douleur signalée la dernière fois ({dateCourte(rappel)}).
+        </p>
       )}
 
       <div className="cases">
@@ -386,7 +458,7 @@ function Fiche(props: {
           return (
             <button
               key={i}
-              className={etat(c, x.faite > 0)}
+              className={`${etat(c, x.faite > 0)}${x.note ? ' notee' : ''}`}
               onClick={() => props.choisir(c)}
               aria-label={`Série ${i + 1} : ${charge(x.charge, type)} × ${x.reps}${x.faite ? ', faite' : ''}`}
             >
@@ -396,6 +468,14 @@ function Fiche(props: {
           )
         })}
       </div>
+      {e.series.map(
+        (x, i) =>
+          x.note && (
+            <p key={i} className="note">
+              Série {i + 1} : {x.note}
+            </p>
+          ),
+      )}
       {e.chauffeMasquee && chauffe.length > 0 && (
         <button className="discret" onClick={props.afficherChauffe}>
           Afficher l’échauffement
@@ -666,6 +746,7 @@ function Plan(props: {
   agir: Props['agir']
   fermer: () => void
   allerA: (bloc: string) => void
+  noter: () => void
   terminer: () => void
 }) {
   const { s } = props
@@ -705,36 +786,13 @@ function Plan(props: {
             {enVite ? 'Remettre les facultatifs' : 'Je suis pressé'}
           </button>
         )}
+        <button className="secondaire" onClick={props.noter}>
+          {s.note ? 'Modifier la note de séance' : 'Noter la séance'}
+        </button>
         <button className="secondaire" onClick={props.terminer}>
           Terminer la séance
         </button>
       </div>
-    </Feuille>
-  )
-}
-
-function Note(props: { exercice: Exercice; enregistrer: (note: string) => void; fermer: () => void }) {
-  const [texte, setTexte] = useState(props.exercice.note)
-  return (
-    <Feuille titre={props.exercice.nom} fermer={props.fermer} haute>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          props.enregistrer(texte.trim())
-          props.fermer()
-        }}
-      >
-        <label className="zone-note">
-          Note permanente, affichée à chaque séance
-          <textarea
-            rows={3}
-            value={texte}
-            placeholder="Siège cran 4, prise large…"
-            onChange={(e) => setTexte(e.target.value)}
-          />
-        </label>
-        <button className="principal">Enregistrer la note</button>
-      </form>
     </Feuille>
   )
 }
@@ -744,6 +802,7 @@ function Fin(props: {
   maintenant: number
   cloturer: () => void
   supprimer: () => void
+  noter: (note: string) => void
   revenir: () => void
 }) {
   const { s } = props
@@ -771,6 +830,15 @@ function Fin(props: {
         </dl>
         {faites < total && faites > 0 && <p>Les séries non faites ne seront pas comptées.</p>}
         {!faites && <p>Aucune série n’est validée : il n’y a rien à enregistrer.</p>}
+        <label className="zone-note">
+          Note de séance
+          <textarea
+            rows={3}
+            defaultValue={s.note}
+            placeholder="Facultative : forme, sommeil, contexte"
+            onChange={(e) => props.noter(e.target.value)}
+          />
+        </label>
       </main>
       <footer className="dock">
         <div className="deux">
@@ -786,20 +854,13 @@ function Fin(props: {
         </button>
       </footer>
       {confirmer && (
-        <Feuille titre="Supprimer cette séance ?" fermer={() => setConfirmer(false)}>
-          <p>
-            {faites ? `Les ${faites} séries validées aujourd’hui seront perdues.` : 'Aucune série n’est validée.'} Les
-            séances précédentes ne changent pas.
-          </p>
-          <div className="feuille-actions">
-            <button className="secondaire danger" onClick={props.supprimer}>
-              Supprimer la séance
-            </button>
-            <button className="secondaire" onClick={() => setConfirmer(false)}>
-              Garder la séance
-            </button>
-          </div>
-        </Feuille>
+        <Confirmer
+          titre="Supprimer cette séance ?"
+          texte={`${faites ? `Les ${faites} séries validées seront perdues.` : 'Aucune série n’est validée.'} Les séances précédentes ne changent pas.`}
+          action="Supprimer la séance"
+          confirmer={props.supprimer}
+          fermer={() => setConfirmer(false)}
+        />
       )}
     </div>
   )
