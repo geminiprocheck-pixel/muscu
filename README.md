@@ -2,6 +2,8 @@
 
 Suivi de musculation sur téléphone. Sans compte, sans serveur, utilisable hors connexion.
 
+L'app : https://geminiprocheck-pixel.github.io/muscu/
+
 ## Lancer
 
 Il faut Node 22 ou plus récent.
