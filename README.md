@@ -20,10 +20,12 @@ npm test
 ## Déployer
 
 ```bash
-npm run build
+npm run publier
 ```
 
-Le dossier `dist` est un site statique : il marche sur n'importe quel hébergement **HTTPS**, à la racine ou dans un sous-dossier. Sans HTTPS, ni l'installation ni le hors-ligne ne fonctionnent.
+Lance les tests, construit le site et l'envoie sur la branche `gh-pages`, que GitHub Pages met en ligne en HTTPS.
+
+Pour un autre hébergeur : `npm run build`, puis envoyer le dossier `dist`. Il marche à la racine ou dans un sous-dossier, mais toujours en **HTTPS** : sans lui, ni l'installation ni le hors-ligne ne fonctionnent.
 
 Garde toujours la même adresse : les données du téléphone y sont liées. Une nouvelle version s'installe en arrière-plan et sert à l'ouverture suivante (la date de version est en bas de l'aide).
 
