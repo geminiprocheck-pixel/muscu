@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Icone, useBase, useReglage } from '../composants'
+import { Confirmer, Icone, useBase, useReglage } from '../composants'
 import { db, lireReglage } from '../db'
 import { dateCourte, dateLongue, dureeSeance, fourchette, JOURS } from '../format'
 import { demarrer, dureeRestante, joursAvant } from '../seance'
@@ -38,10 +38,14 @@ export function Accueil(props: {
   enCours: SeanceEnCours | null
   maintenant: number
   commencer: (m: Modele, legere: boolean) => void
+  /** Supprime la séance en cours. */
+  abandonner: () => void
+  avis: ReactNode
   onglets: ReactNode
 }) {
   const donnees = useBase(lire)
   const [choix, setChoix] = useState<string | null>(null)
+  const [abandon, setAbandon] = useState(false)
   const [reponse, setReponse] = useReglage<Legere | null>('semaineLegere', null)
   const jour = new Date(props.maintenant).toDateString()
   const attentes = useMemo(
@@ -83,6 +87,7 @@ export function Accueil(props: {
           <Icone nom="reglages" />
         </a>
       </header>
+      {props.avis}
 
       {enCours ? (
         <>
@@ -92,12 +97,27 @@ export function Accueil(props: {
               Séance en cours depuis {dureeSeance(props.maintenant - enCours.debut)}. Termine-la avant d’en lancer une
               autre.
             </p>
+            <button className="discret" onClick={() => setAbandon(true)}>
+              Abandonner cette séance
+            </button>
           </main>
           <footer className="dock">
             <a className="principal" href="#/seance">
               Reprendre la séance
             </a>
           </footer>
+          {abandon && (
+            <Confirmer
+              titre="Abandonner cette séance ?"
+              texte="Les séries déjà validées aujourd’hui seront perdues. Pour les garder, reprends la séance et termine-la."
+              action="Abandonner la séance"
+              fermer={() => setAbandon(false)}
+              confirmer={() => {
+                setAbandon(false)
+                props.abandonner()
+              }}
+            />
+          )}
         </>
       ) : (
         <>

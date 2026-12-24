@@ -117,6 +117,36 @@ export function useInvite() {
   return { installer: presente ? () => invite?.prompt() : null, faite }
 }
 
+// --- Hors connexion et mises à jour ---
+
+/** Installe l'app pour le hors-ligne. Rend vrai quand une nouvelle version est prête à servir. */
+export function useNouvelleVersion(): boolean {
+  const [prete, setPrete] = useState(false)
+  useEffect(() => {
+    const sw = navigator.serviceWorker
+    if (!import.meta.env.PROD || !sw) return
+    // À la toute première installation aussi le contrôleur change : ce n'est pas une mise à jour.
+    const dejaInstallee = sw.controller !== null
+    let app: ServiceWorkerRegistration | undefined
+    sw.register('./sw.js').then(
+      (r) => (app = r),
+      () => {},
+    )
+    // Sur l'écran d'accueil, l'app reste ouverte des jours : on regarde à chaque retour.
+    const verifier = () => {
+      if (document.visibilityState === 'visible') app?.update().catch(() => {})
+    }
+    const changer = () => dejaInstallee && setPrete(true)
+    document.addEventListener('visibilitychange', verifier)
+    sw.addEventListener('controllerchange', changer)
+    return () => {
+      document.removeEventListener('visibilitychange', verifier)
+      sw.removeEventListener('controllerchange', changer)
+    }
+  }, [])
+  return prete
+}
+
 // --- Fichiers ---
 
 /**

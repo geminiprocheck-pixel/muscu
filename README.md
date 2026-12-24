@@ -25,25 +25,38 @@ npm test
 npm run publier
 ```
 
-Lance les tests, construit le site et l'envoie sur la branche `gh-pages`, que GitHub Pages met en ligne en HTTPS.
+Lance les tests, construit le site et l'envoie sur la branche `gh-pages`, que GitHub Pages met en ligne en HTTPS. Les téléphones qui ont l'app voient « Une nouvelle version est prête » sur l'accueil.
 
-Pour un autre hébergeur : `npm run build`, puis envoyer le dossier `dist`. Il marche à la racine ou dans un sous-dossier, mais toujours en **HTTPS** : sans lui, ni l'installation ni le hors-ligne ne fonctionnent.
-
-Garde toujours la même adresse : les données du téléphone y sont liées. Une nouvelle version s'installe en arrière-plan et sert à l'ouverture suivante (la date de version est en bas de l'aide).
+Pour un autre hébergeur : `npm run build`, puis envoyer le dossier `dist`, toujours en **HTTPS**. Attention, les données du téléphone sont liées à l'adresse : avant d'en changer, faire une sauvegarde et la restaurer à la nouvelle.
 
 ## Sauvegarder mes données
 
-Tout est enregistré sur le téléphone, dans l'app installée. L'export n'existe pas encore : d'ici là, ne supprime pas l'app et ne vide pas les données du site.
+Tout est enregistré sur le téléphone, dans l'app installée. Dans **Aide et réglages** (icône en haut à droite de l'accueil) :
+
+- **Sauvegarder mes données** crée un fichier JSON complet, à garder hors du téléphone.
+- **Restaurer une sauvegarde** remplace tout par le contenu d'un fichier, après confirmation.
+- **Exporter l'historique en CSV** donne une ligne par série, pour un tableur.
+
+L'app le rappelle après 30 jours sans sauvegarde. Supprimer l'app efface les données.
+
+## Limites
+
+- Écran verrouillé ou autre app au premier plan : rien ne peut sonner. Le temps affiché reste juste au retour.
+- iPhone : pas de vibration, et le mode silencieux coupe les bips. Le flash plein écran prend le relais.
 
 ## Repères dans le code
 
 | Fichier | Contenu |
 |---|---|
 | `src/programme.ts` | Les exercices et les trois séances installés au départ |
-| `src/seance.ts` | Déroulé d'une séance : pré-remplissage, supersets, repos, durée |
-| `src/calculs.ts`, `src/repos.ts` | Échauffements, 1RM, minuteur de repos |
+| `src/seance.ts` | Déroulé d'une séance : pré-remplissage, supersets, repos, progression, semaine légère |
+| `src/calculs.ts`, `src/repos.ts`, `src/minuteurs.ts` | Échauffements, 1RM, minuteurs |
+| `src/edition.ts` | Modification du programme |
+| `src/suivi.ts`, `src/sauvegarde.ts` | Records, semaines, export et import |
 | `src/db.ts` | Base locale (Dexie) |
-| `src/telephone.ts` | Son, vibration, écran allumé, installation |
-| `src/ecrans/` | Accueil, séance, aide, installation |
+| `src/telephone.ts` | Son, vibration, écran allumé, installation, mises à jour, partage |
+| `src/ecrans/` | Les écrans |
+
+Chaque séance garde une copie du programme et des exercices du jour : modifier le programme ne change jamais l'historique.
 
 Police : Encode Sans, licence SIL OFL (`src/polices`).

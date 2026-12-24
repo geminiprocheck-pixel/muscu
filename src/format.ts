@@ -51,7 +51,11 @@ export function dureeSeance(ms: number): string {
 
 export const JOURS = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
 
-const formatDate = (options: Intl.DateTimeFormatOptions) => (ms: number) =>
-  new Date(ms).toLocaleDateString('fr-FR', options)
+/** « lun. 21 déc. », avec l'année si ce n'est pas celle en cours. */
+const formatDate = (options: Intl.DateTimeFormatOptions) => (ms: number) => {
+  const d = new Date(ms)
+  const annee = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return d.toLocaleDateString('fr-FR', { ...options, year: annee })
+}
 export const dateLongue = formatDate({ weekday: 'long', day: 'numeric', month: 'long' })
 export const dateCourte = formatDate({ weekday: 'short', day: 'numeric', month: 'short' })

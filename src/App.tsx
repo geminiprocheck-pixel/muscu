@@ -12,7 +12,16 @@ import { charge, mmss } from './format'
 import { calage, etat } from './minuteurs'
 import { resteMs } from './repos'
 import { blocAffiche, etape } from './seance'
-import { bip, debloquerSon, estInstallee, sonnerFin, sonnerPhase, useEcranAllume, useMaintenant } from './telephone'
+import {
+  bip,
+  debloquerSon,
+  estInstallee,
+  sonnerFin,
+  sonnerPhase,
+  useEcranAllume,
+  useMaintenant,
+  useNouvelleVersion,
+} from './telephone'
 import type { Minuteur, Modele, SeanceEnCours } from './types'
 
 function useRoute() {
@@ -76,7 +85,11 @@ export function App() {
   const libre = minuteur && etat(minuteur, maintenantMinuteur)
   const refusEcran = useEcranAllume(!!seance || (!!libre && libre.phase !== 'fini'))
 
+  const nouvelleVersion = useNouvelleVersion()
+
   useEffect(() => {
+    // Avant toute saisie. Dans un navigateur, on attend la première séance : certains posent la question.
+    if (estInstallee()) navigator.storage?.persist?.().catch(() => {})
     document.addEventListener('click', debloquerSon)
     return () => document.removeEventListener('click', debloquerSon)
   }, [])
@@ -299,7 +312,24 @@ export function App() {
           supprimer={() => quitter(db.enCours.clear())}
         />
       ) : (
-        <Accueil enCours={seance} maintenant={maintenant} commencer={commencer} onglets={onglets('#/')} />
+        <Accueil
+          enCours={seance}
+          maintenant={maintenant}
+          commencer={commencer}
+          abandonner={() => quitter(db.enCours.clear())}
+          avis={
+            <>
+              {panne === 'changement' && avis}
+              {nouvelleVersion && (
+                <div className="avis calme">
+                  <p>Une nouvelle version est prête.</p>
+                  <button onClick={() => location.reload()}>Mettre à jour</button>
+                </div>
+              )}
+            </>
+          }
+          onglets={onglets('#/')}
+        />
       )}
       {signal && (
         <Flash key={signal.id} genre={signal.genre} fermer={() => setSignal(null)}>

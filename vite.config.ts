@@ -9,11 +9,12 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // Une nouvelle version s'installe en arrière-plan et sert à l'ouverture suivante : jamais de rechargement en pleine séance.
+      // Une nouvelle version s'installe en arrière-plan. L'app ne se recharge jamais seule : elle le propose (telephone.ts).
       registerType: 'autoUpdate',
-      injectRegister: 'script-defer',
+      injectRegister: false,
       includeAssets: ['icone.svg', 'icone-180.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'] },
+      // Sans enregistrement automatique, le plugin ne règle plus ces deux options lui-même.
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'], skipWaiting: true, clientsClaim: true },
       manifest: {
         name: 'Muscu',
         short_name: 'Muscu',

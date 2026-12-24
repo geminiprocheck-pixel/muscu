@@ -10,6 +10,7 @@ colors:
   texte-2: "#b9c8dc"
   maintenant: "#ffd029"
   fait: "#3a5b84"
+  donnee: "#5b98da"
   alerte: "#ffb673"
   danger: "#ff9a8c"
 typography:
@@ -54,7 +55,7 @@ Un écran montre une seule chose à faire. L'app sert entre deux séries, d'une 
 
 ## Typography
 
-Une seule police, embarquée (`src/polices`), pour un rendu identique sur tous les téléphones. Largeur 85 % pour le texte, 75 % pour les chiffres. Ne pas utiliser le raccourci CSS `font` : le minificateur y glisse la largeur en %, ce qui annule la règle.
+Une seule police, embarquée (`src/polices`), pour un rendu identique sur tous les téléphones. Neuf tailles, pas une de plus : 0,875, 1, 1,0625 (texte), 1,1875, 1,3125, 1,625 (titre), 2,25, 2,75 et 4 rem. Seuls les chiffres des minuteurs suivent la place disponible. Largeur 85 % pour le texte, 75 % pour les chiffres. Ne pas utiliser le raccourci CSS `font` : le minificateur y glisse la largeur en %, ce qui annule la règle.
 
 ## Layout
 
@@ -71,6 +72,10 @@ Aucune ombre, aucun dégradé. Deux fonds seulement : `fond` et `plan` (barre du
 - **Case** : une série, charge au-dessus, reps dessous. Un appui la choisit pour la corriger.
 - **Feuille** : `<dialog>` natif qui monte du bas. Celles qui contiennent un champ se placent en haut, hors du clavier.
 - **Avis** : une ligne sous l'en-tête, seulement si quelque chose demande une réaction.
+- **Compteur** : un réglage par ligne, nom à gauche, valeur entre deux boutons. Toucher la valeur ouvre le clavier.
+- **Encart** : contour jaune, pour une question qui attend une réponse (progression, semaine légère). Les boutons disent ce qu'ils font.
+- **Cadran** : un minuteur en plein écran. Travail sur fond jaune, repos sur fond bleu.
+- **Courbe** : une seule mesure à la fois, jamais deux échelles. Le passé en bleu `donnee`, la dernière valeur en jaune. La valeur touchée s'affiche au-dessus, là où le doigt ne la cache pas, et la liste des séances reprend tous les chiffres.
 
 ## Do's and Don'ts
 

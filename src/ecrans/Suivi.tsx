@@ -398,6 +398,7 @@ function Pesees(props: Props & { poids: { date: string; kg: number }[]; segments
   const { poids, ecrire } = props
   const [choix, setChoix] = useState<number | null>(null)
   const [ouvert, setOuvert] = useState(false)
+  const [aSupprimer, setASupprimer] = useState<{ date: string; kg: number } | null>(null)
   const choisi = Math.min(choix ?? poids.length - 1, poids.length - 1)
   // Midi, pour rester dans la bonne journée quel que soit le fuseau.
   const heure = (date: string) => new Date(`${date}T12:00`).getTime()
@@ -428,7 +429,7 @@ function Pesees(props: Props & { poids: { date: string; kg: number }[]; segments
                     className="carre"
                     // La dernière pesée sert au 1RM des tractions : il en faut toujours une.
                     disabled={poids.length === 1}
-                    onClick={() => ecrire(db.poids.delete(p.date))}
+                    onClick={() => setASupprimer(p)}
                     aria-label={`Supprimer la pesée du ${dateCourte(heure(p.date))}`}
                   >
                     <Icone nom="croix" />
@@ -449,7 +450,7 @@ function Pesees(props: Props & { poids: { date: string; kg: number }[]; segments
       {props.onglets}
       {ouvert && (
         <Saisie
-          titre="Poids du jour"
+          titre="Poids d’aujourd’hui"
           unite="kg"
           valeur={poids.at(-1)?.kg ?? null}
           min={30}
@@ -458,6 +459,18 @@ function Pesees(props: Props & { poids: { date: string; kg: number }[]; segments
             ecrire(db.poids.put({ date: jourLocal(), kg }))
           }}
           fermer={() => setOuvert(false)}
+        />
+      )}
+      {aSupprimer && (
+        <Confirmer
+          titre="Supprimer cette pesée ?"
+          texte={`${nombre(aSupprimer.kg)} kg, ${dateLongue(heure(aSupprimer.date))}.`}
+          action="Supprimer la pesée"
+          fermer={() => setASupprimer(null)}
+          confirmer={() => {
+            setASupprimer(null)
+            ecrire(db.poids.delete(aSupprimer.date))
+          }}
         />
       )}
     </div>
