@@ -1,0 +1,265 @@
+import { echauffement, protocoleAlternative } from './calculs'
+import { lancer } from './repos'
+import type { Bloc, Derniere, Exercice, ExerciceSeance, Modele, Seance, SeanceEnCours, Serie } from './types'
+
+/** Désigne une série : `id` est l'emplacement du programme (« lundi-6a »). */
+export interface Cible {
+  id: string
+  serie: number
+  chauffe: boolean
+}
+
+type BlocSeance = Bloc<ExerciceSeance>
+
+// --- Départ ---
+
+/** `historique` va de la séance la plus récente à la plus ancienne. */
+export function derniereFois(historique: Seance[], emplacement: string, exercice: string): Derniere | null {
+  let ailleurs: Derniere | null = null
+  for (const s of historique) {
+    for (const e of s.blocs.flatMap((b) => b.exercices)) {
+      const series = e.series.filter((x) => x.faite && x.exercice === exercice)
+      if (!series.length) continue
+      const derniere: Derniere = {
+        le: s.debut,
+        seance: s.nom,
+        memeEmplacement: e.prevu.id === emplacement,
+        series: series.map(({ charge, reps }) => ({ charge: charge ?? 0, reps })),
+      }
+      if (derniere.memeEmplacement) return derniere
+      ailleurs ??= derniere
+    }
+  }
+  return ailleurs
+}
+
+export function demarrer(
+  modele: Modele,
+  exercices: Exercice[],
+  historique: Seance[],
+  poids: number,
+  maintenant: number,
+): SeanceEnCours {
+  const utiles = new Set(
+    modele.blocs.flatMap((b) => b.exercices.flatMap((p) => [p.exercice, ...p.alternatives.map((a) => a.exercice)])),
+  )
+  const catalogue = Object.fromEntries(exercices.filter((e) => utiles.has(e.id)).map((e) => [e.id, e]))
+  return {
+    id: crypto.randomUUID(),
+    modele: modele.id,
+    nom: modele.nom,
+    debut: maintenant,
+    fin: 0,
+    poids,
+    catalogue,
+    blocs: modele.blocs.map((b) => ({
+      ...b,
+      exercices: b.exercices.map((prevu) => {
+        const dernieres: Record<string, Derniere> = {}
+        for (const id of [prevu.exercice, ...prevu.alternatives.map((a) => a.exercice)]) {
+          const d = derniereFois(historique, prevu.id, id)
+          if (d) dernieres[id] = d
+        }
+        const vide: ExerciceSeance = {
+          prevu,
+          exercice: prevu.exercice,
+          dernieres,
+          chauffe: [],
+          chauffeMasquee: false,
+          series: [],
+          retire: false,
+        }
+        return choisir(vide, prevu.exercice, catalogue)
+      }),
+    })),
+    bloc: modele.blocs[0].id,
+    repos: null,
+  }
+}
+
+/** Pré-remplit les séries restantes pour cet exercice. Les séries déjà faites restent à l'exercice d'origine. */
+function choisir(e: ExerciceSeance, id: string, catalogue: Seance['catalogue']): ExerciceSeance {
+  const { prevu } = e
+  const derniere = e.dernieres[id]
+  const prevue =
+    id === prevu.exercice ? prevu.charge : (prevu.alternatives.find((a) => a.exercice === id)?.charge ?? null)
+  const faites = e.series.filter((s) => s.faite).length
+  let rang = 0
+  const series = Array.from({ length: prevu.series }, (_, i): Serie => {
+    if (e.series[i]?.faite) return e.series[i]
+    const avant = derniere?.memeEmplacement ? derniere.series[Math.min(rang++, derniere.series.length - 1)] : null
+    return {
+      exercice: id,
+      charge: avant?.charge ?? prevue ?? derniere?.series[0].charge ?? null,
+      // Première fois : le bas de la fourchette, pour ne pas inventer une progression.
+      reps: avant?.reps ?? prevu.reps[0],
+      faite: 0,
+    }
+  })
+  const suite = { ...e, exercice: id, series, chauffe: [] }
+  return faites ? suite : avecChauffe(suite, catalogue)
+}
+
+/** Recalcule l'échauffement sur la première vraie série, sans toucher à ce qui est déjà coché. */
+function avecChauffe(e: ExerciceSeance, catalogue: Seance['catalogue']): ExerciceSeance {
+  const p = e.prevu.echauffement
+  const protocole = e.exercice === e.prevu.exercice ? p : protocoleAlternative(p)
+  const chauffe = echauffement(protocole, e.series[0].charge, catalogue[e.exercice].palier)
+  return { ...e, chauffe: chauffe.map((s, i) => (e.chauffe[i]?.faite ? e.chauffe[i] : { ...s, faite: false })) }
+}
+
+// --- Où j'en suis ---
+
+const aFaire = (e: ExerciceSeance) => !e.retire && e.series.some((s) => !s.faite)
+export const commence = (e: ExerciceSeance) => e.series.some((s) => s.faite)
+export const blocFini = (b: BlocSeance) => !b.exercices.some(aFaire)
+export const blocAffiche = (s: SeanceEnCours) => s.blocs.find((b) => b.id === s.bloc)!
+
+/** La prochaine série du bloc : l'échauffement d'abord, puis A1, B1, A2, B2… */
+export function etape(b: BlocSeance): Cible | null {
+  const actifs = b.exercices.filter(aFaire)
+  for (const e of actifs) {
+    if (e.chauffeMasquee || commence(e)) continue
+    const i = e.chauffe.findIndex((s) => !s.faite)
+    if (i >= 0) return { id: e.prevu.id, serie: i, chauffe: true }
+  }
+  const tours = Math.max(0, ...actifs.map((e) => e.series.length))
+  for (let t = 0; t < tours; t++) {
+    for (const e of actifs) {
+      if (e.series[t] && !e.series[t].faite) return { id: e.prevu.id, serie: t, chauffe: false }
+    }
+  }
+  return null
+}
+
+/** Le premier bloc à faire en partant de celui-ci (inclus), puis en revenant au début. Null si tout est fait. */
+function prochainBloc(s: SeanceEnCours, depuis: string): string | null {
+  const i = s.blocs.findIndex((b) => b.id === depuis)
+  return [...s.blocs.slice(i), ...s.blocs.slice(0, i)].find((b) => !blocFini(b))?.id ?? null
+}
+
+export const toutFini = (s: Seance) => s.blocs.every(blocFini)
+export const presse = (s: Seance) => s.blocs.some((b) => b.exercices.some((e) => e.retire))
+
+// --- Actions ---
+
+function majExercice(s: SeanceEnCours, id: string, f: (e: ExerciceSeance) => ExerciceSeance): SeanceEnCours {
+  return {
+    ...s,
+    blocs: s.blocs.map((b) =>
+      b.exercices.some((e) => e.prevu.id === id)
+        ? { ...b, exercices: b.exercices.map((e) => (e.prevu.id === id ? f(e) : e)) }
+        : b,
+    ),
+  }
+}
+
+const blocDe = (s: SeanceEnCours, id: string) => s.blocs.find((b) => b.exercices.some((e) => e.prevu.id === id))!
+
+const marquer = (s: SeanceEnCours, c: Cible, heure: number) =>
+  majExercice(s, c.id, (e) =>
+    c.chauffe
+      ? { ...e, chauffe: e.chauffe.map((x, i) => (i === c.serie ? { ...x, faite: heure > 0 } : x)) }
+      : { ...e, series: e.series.map((x, i) => (i === c.serie ? { ...x, faite: heure } : x)) },
+  )
+
+/** Valide une série. Le repos part à la fin du tour, et le bloc suivant s'affiche quand celui-ci est fini. */
+export function valider(s: SeanceEnCours, c: Cible, maintenant: number): SeanceEnCours {
+  const n = marquer(s, c, maintenant)
+  if (c.chauffe) return n
+  const bloc = blocDe(n, c.id)
+  const tourFini = bloc.exercices.every((e) => e.retire || !e.series[c.serie] || e.series[c.serie].faite)
+  const suite = prochainBloc(n, bloc.id)
+  return {
+    ...n,
+    bloc: suite ?? bloc.id,
+    repos: tourFini && suite && bloc.repos ? lancer(bloc.repos, maintenant) : null,
+  }
+}
+
+const heures = (s: Seance) => s.blocs.flatMap((b) => b.exercices.flatMap((e) => e.series.map((x) => x.faite)))
+
+/** Annule une validation. Si c'était la dernière série faite, le repos qu'elle avait lancé s'arrête aussi. */
+export function devalider(s: SeanceEnCours, c: Cible): SeanceEnCours {
+  const n = marquer(s, c, 0)
+  if (c.chauffe) return n
+  const bloc = blocDe(s, c.id)
+  const heure = bloc.exercices.find((e) => e.prevu.id === c.id)!.series[c.serie].faite
+  return { ...n, bloc: bloc.id, repos: heure === Math.max(...heures(s)) ? null : s.repos }
+}
+
+/** Change une série. La nouvelle charge suit sur les séries restantes qui avaient la même. */
+export function regler(s: SeanceEnCours, c: Cible, valeurs: { charge?: number; reps?: number }): SeanceEnCours {
+  return majExercice(s, c.id, (e) => {
+    const avant = e.series[c.serie].charge
+    const series = e.series.map((x, i) => {
+      if (i === c.serie) return { ...x, ...valeurs }
+      const suit = valeurs.charge !== undefined && i > c.serie && !x.faite && x.charge === avant
+      return suit ? { ...x, charge: valeurs.charge! } : x
+    })
+    const n = { ...e, series }
+    return series[0].charge === e.series[0].charge ? n : avecChauffe(n, s.catalogue)
+  })
+}
+
+/** Machine prise : passe à une alternative, ou revient à l'exercice prévu. */
+export const remplacer = (s: SeanceEnCours, id: string, exercice: string) =>
+  majExercice(s, id, (e) => choisir(e, exercice, s.catalogue))
+
+/** Machine prise : fait d'abord le bloc suivant. Sans effet s'il ne reste que celui-ci. */
+export function reporter(s: SeanceEnCours): SeanceEnCours {
+  const i = s.blocs.findIndex((b) => b.id === s.bloc)
+  const apres = s.blocs.findIndex((b, j) => j > i && !blocFini(b))
+  if (apres < 0) return { ...s, bloc: s.blocs.find((b, j) => j < i && !blocFini(b))?.id ?? s.bloc }
+  const blocs = s.blocs.toSpliced(i, 1).toSpliced(apres, 0, s.blocs[i])
+  return { ...s, blocs, bloc: s.blocs[apres].id }
+}
+
+/** Je suis pressé : retire les exercices facultatifs, ou les remet. Ce qui est déjà fait reste compté. */
+export function presser(s: SeanceEnCours, oui: boolean): SeanceEnCours {
+  const n = {
+    ...s,
+    blocs: s.blocs.map((b) => ({
+      ...b,
+      exercices: b.exercices.map((e) =>
+        e.prevu.facultatif ? { ...e, retire: oui && e.series.some((x) => !x.faite) } : e,
+      ),
+    })),
+  }
+  return { ...n, bloc: prochainBloc(n, s.bloc) ?? s.bloc }
+}
+
+export const masquerChauffe = (s: SeanceEnCours, id: string, oui: boolean) =>
+  majExercice(s, id, (e) => ({ ...e, chauffeMasquee: oui }))
+
+/** La fin est l'heure de la dernière série : oublier de clôturer ne fausse pas la durée. */
+export function terminer(s: SeanceEnCours, maintenant: number): Seance {
+  const { bloc: _bloc, repos: _repos, ...seance } = s
+  return { ...seance, fin: Math.max(...heures(s)) || maintenant }
+}
+
+// --- Durée ---
+
+// shortcut: rythme moyen fixe, à caler sur les vraies séances quand il y en aura assez
+const REP = 3
+const MISE_EN_PLACE = 10
+const CHAUFFE = 50
+const CHANGEMENT = 75
+
+/** Estimation en secondes, sans compter le repos qui tourne déjà. */
+export function dureeRestante(s: Seance): number {
+  let total = 0
+  let dernierRepos = 0
+  for (const b of s.blocs) {
+    const actifs = b.exercices.filter(aFaire)
+    if (!actifs.length) continue
+    if (!b.exercices.some(commence)) total += CHANGEMENT
+    for (const e of actifs) {
+      if (!e.chauffeMasquee && !commence(e)) total += e.chauffe.filter((x) => !x.faite).length * CHAUFFE
+      for (const x of e.series) if (!x.faite) total += x.reps * REP + MISE_EN_PLACE
+    }
+    total += Math.max(...actifs.map((e) => e.series.filter((x) => !x.faite).length)) * b.repos
+    dernierRepos = b.repos
+  }
+  return total - dernierRepos
+}
