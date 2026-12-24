@@ -32,6 +32,7 @@ import {
   prochainBloc,
   regler,
   remplacer,
+  repondreProgression,
   reporter,
   toutFini,
   valider,
@@ -152,6 +153,7 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
             noter={() => setNoteDe(s.catalogue[x.exercice])}
             douleur={() => agir((y) => basculerDouleur(y, x.exercice))}
             afficherChauffe={() => agir((y) => masquerChauffe(y, x.prevu.id, false))}
+            progresser={(oui) => agir((y) => repondreProgression(y, x.prevu.id, oui))}
           />
         ))}
       </main>
@@ -356,6 +358,7 @@ function Fiche(props: {
   noter: () => void
   douleur: () => void
   afficherChauffe: () => void
+  progresser: (oui: boolean) => void
 }) {
   const { s, e } = props
   const ex = s.catalogue[e.exercice]
@@ -434,6 +437,13 @@ function Fiche(props: {
           <Icone nom="douleur" />
           Douleur signalée la dernière fois ({dateCourte(rappel)}).
         </p>
+      )}
+      {detail && e.proposition !== undefined && !commence(e) && (
+        <div className="proposition">
+          <p>Toutes tes séries ont atteint {e.prevu.reps[1]} reps la dernière fois.</p>
+          <button onClick={() => props.progresser(true)}>Passer à {charge(e.proposition, ex.type)}</button>
+          <button onClick={() => props.progresser(false)}>Garder {charge(e.series[0].charge, ex.type)}</button>
+        </div>
       )}
 
       <div className="cases">
@@ -753,7 +763,7 @@ function Plan(props: {
   const enVite = presse(s)
   const facultatifs = s.blocs.some((b) => b.exercices.some((e) => e.prevu.facultatif && e.series.some((x) => !x.faite)))
   return (
-    <Feuille titre={s.nom} fermer={props.fermer}>
+    <Feuille titre={s.legere ? `${s.nom}, semaine légère` : s.nom} fermer={props.fermer}>
       <ol className="plan">
         {s.blocs.map((b) => {
           const presents = b.exercices.filter(visible)

@@ -117,6 +117,30 @@ export function useInvite() {
   return { installer: presente ? () => invite?.prompt() : null, faite }
 }
 
+// --- Fichiers ---
+
+/**
+ * Propose un fichier : feuille de partage du téléphone (« Enregistrer dans Fichiers »), sinon téléchargement.
+ * Rend faux si l'utilisateur a refermé le partage : rien n'a alors été enregistré.
+ */
+export async function donnerFichier(nom: string, contenu: string, type: string): Promise<boolean> {
+  const fichier = new File([contenu], nom, { type })
+  if (navigator.canShare?.({ files: [fichier] })) {
+    try {
+      await navigator.share({ files: [fichier] })
+      return true
+    } catch (e) {
+      if ((e as DOMException).name === 'AbortError') return false
+    }
+  }
+  const lien = document.createElement('a')
+  lien.href = URL.createObjectURL(fichier)
+  lien.download = nom
+  lien.click()
+  setTimeout(() => URL.revokeObjectURL(lien.href), 60_000)
+  return true
+}
+
 // --- Horloge ---
 
 /** L'heure, rafraîchie chaque seconde. `cale` aligne les changements sur les secondes d'un compte à rebours. */

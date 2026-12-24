@@ -22,6 +22,7 @@
   --chiffres: #ffd029;
   --fait: #3a5b84;
   --sur-fait: #ffffff;
+  --donnee: #5b98da;
   --alerte: #ffb673;
   --danger: #ff9a8c;
   --voile: rgb(3 8 15 / 0.72);
@@ -38,6 +39,7 @@
   --texte-2: #3e526d;
   --chiffres: #0d1b2e;
   --fait: #2f4f78;
+  --donnee: #2b66ad;
   --alerte: #8f3b00;
   --danger: #a81f17;
   --voile: rgb(13 27 46 / 0.5);
@@ -1087,6 +1089,210 @@ h3 {
   margin-top: 16px;
 }
 
+/* --- Suivi --- */
+
+/* Le passé en bleu, la dernière valeur en jaune : le code couleur du reste de l'app. */
+.courbe {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.courbe text {
+  fill: var(--texte-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.courbe .grille {
+  stroke: var(--trait);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+.courbe .viseur {
+  stroke: var(--texte-2);
+  stroke-width: 1;
+}
+.courbe .trace {
+  fill: none;
+  stroke: var(--donnee);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.courbe .point {
+  fill: var(--donnee);
+  stroke: var(--fond);
+  stroke-width: 2;
+}
+.courbe .dernier {
+  fill: var(--maintenant);
+}
+[data-theme='clair'] .courbe .dernier {
+  stroke: var(--encre);
+}
+.champ + .segments {
+  margin-top: 4px;
+}
+.lecture {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 6px;
+  color: var(--texte-2);
+}
+.lecture b {
+  flex: none;
+  color: var(--texte);
+  font-size: 2.25rem;
+  font-stretch: 75%;
+  font-weight: 750;
+  line-height: 1.1;
+}
+.lecture span {
+  text-align: right;
+}
+.sous-titre {
+  margin: 28px 0 8px;
+}
+.vide {
+  padding: 16px 0;
+  color: var(--texte-2);
+}
+.records div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--trait);
+}
+.records small {
+  display: block;
+}
+.records dd {
+  flex: none;
+  font-size: 1.375rem;
+  font-stretch: 80%;
+  font-weight: 700;
+}
+.semaine-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px -12px 6px;
+}
+.barres div {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  min-height: 34px;
+}
+.barres dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.barres i {
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  background: var(--donnee);
+}
+.barres b {
+  font-variant-numeric: tabular-nums;
+}
+.objectif-lest {
+  margin: 18px 0 10px;
+}
+.objectif-lest p {
+  margin: 4px 0 10px;
+  color: var(--texte-2);
+}
+.objectif-lest p b {
+  color: var(--texte);
+  font-size: 1.375rem;
+}
+.objectif-lest .discret {
+  margin-left: -14px;
+  color: var(--texte-2);
+}
+.jauge {
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--donnee) 28%, var(--fond));
+}
+.jauge i {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: var(--donnee);
+}
+.bilan-seance {
+  color: var(--texte-2);
+}
+.titre-page + .bilan-seance {
+  margin-top: -8px;
+}
+.lignes.detail {
+  margin-top: 16px;
+}
+.lignes.detail div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+}
+.lignes.detail .signal {
+  margin: 0;
+}
+.pesee span {
+  flex: 1;
+  color: var(--texte-2);
+}
+.lignes .pesee {
+  min-height: 56px;
+}
+
+.proposition,
+.encart {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 2px solid var(--maintenant);
+  border-radius: 14px;
+}
+[data-theme='clair'] :is(.proposition, .encart) {
+  border-color: var(--encre);
+}
+.proposition p,
+.encart p {
+  flex: 1 1 100%;
+  line-height: 1.25;
+}
+.proposition button,
+.encart button {
+  flex: 1 1 auto;
+  background: var(--touche-fond);
+}
+.encart {
+  margin: 0 0 16px;
+}
+.rappel {
+  padding: 2px 0;
+  color: var(--texte-2);
+  border-top: 1px solid var(--trait);
+}
+.rappel a {
+  display: inline-block;
+  padding: 13px 0;
+  color: var(--texte);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+
 /* --- Panneaux --- */
 
 .feuille {
@@ -1234,7 +1440,7 @@ textarea::placeholder {
 
 /* --- Pages de texte --- */
 
-.texte > * + * {
+.texte > * + *:not(dialog) {
   margin-top: 12px;
 }
 .texte h2 {

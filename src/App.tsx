@@ -7,6 +7,7 @@ import { Installation } from './ecrans/Installation'
 import { annonce, Minuteurs, resumeMinuteur, secondesAffichees } from './ecrans/Minuteurs'
 import { Programme } from './ecrans/Programme'
 import { EcranSeance } from './ecrans/Seance'
+import { Suivi } from './ecrans/Suivi'
 import { charge, mmss } from './format'
 import { calage, etat } from './minuteurs'
 import { resteMs } from './repos'
@@ -50,6 +51,7 @@ const ONGLETS = [
   ['#/', 'haltere', 'Séance'],
   ['#/minuteurs', 'chrono', 'Minuteurs'],
   ['#/programme', 'calendrier', 'Programme'],
+  ['#/suivi', 'courbe', 'Suivi'],
 ] as const
 
 interface Signal {
@@ -156,10 +158,10 @@ export function App() {
       />
     )
 
-  const commencer = async (m: Modele) => {
+  const commencer = async (m: Modele, legere: boolean) => {
     navigator.storage?.persist?.().catch(() => {})
     try {
-      setSeance(await nouvelleSeance(m, Date.now()))
+      setSeance(await nouvelleSeance(m, Date.now(), legere))
       location.hash = '/seance'
     } catch {
       setPanne('lecture')
@@ -274,6 +276,8 @@ export function App() {
           }
           onglets={onglets('#/programme')}
         />
+      ) : route.startsWith('#/suivi') ? (
+        <Suivi route={route} maintenant={maintenant} ecrire={garder} avis={avis} onglets={onglets('#/suivi')} />
       ) : route === '#/seance' && seance ? (
         <EcranSeance
           key={seance.id}

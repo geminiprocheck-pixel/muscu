@@ -101,6 +101,8 @@ export interface Derniere {
   seance: string
   /** Vrai si c'était au même emplacement du programme (même jour, même objectif). */
   memeEmplacement: boolean
+  /** Vrai si toutes les séries prévues ont été faites. */
+  complete?: boolean
   series: ChargeReps[]
 }
 
@@ -118,6 +120,8 @@ export interface ExerciceSeance {
   retire: boolean
   /** Exercices où une douleur a été signalée la dernière fois, avec la date. */
   rappels?: Record<string, number>
+  /** Charge supérieure proposée, tant que je n'ai pas répondu. */
+  proposition?: number
 }
 
 /** Tout est copié au départ : modifier le programme ensuite n'altère jamais l'historique. */
@@ -135,6 +139,8 @@ export interface Seance {
   note?: string
   /** Exercices où une douleur a été signalée pendant cette séance. */
   douleurs?: string[]
+  /** Semaine légère : moitié moins de séries. Ne compte ni pour la dernière fois, ni pour la progression. */
+  legere?: boolean
 }
 
 export interface Repos {

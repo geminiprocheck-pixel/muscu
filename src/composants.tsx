@@ -19,6 +19,7 @@ const TRACES = {
   haltere: 'M4 9.5v5M7.5 7v10M16.5 7v10M20 9.5v5M7.5 12h9',
   chrono: 'M12 9v4.5l3 1.8M9.5 3h5M12 5.5a8 8 0 1 0 .01 0z',
   calendrier: 'M5 6h14v14H5zM5 10.5h14M9 3.5V7M15 3.5V7',
+  courbe: 'M4 5v14h16M7.5 14.5l4-4.5 3 2.5L20 7',
   monter: 'M12 19V5M6 11l6-6 6 6',
   descendre: 'M12 5v14M6 13l6 6 6-6',
   suite: 'M9 5l7 7-7 7',

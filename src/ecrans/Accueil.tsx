@@ -1,34 +1,48 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Icone, useBase } from '../composants'
-import { db } from '../db'
+import { Icone, useBase, useReglage } from '../composants'
+import { db, lireReglage } from '../db'
 import { dateCourte, dateLongue, dureeSeance, fourchette, JOURS } from '../format'
 import { demarrer, dureeRestante, joursAvant } from '../seance'
+import { lundi, proposerLegere, semainesDaffilee } from '../suivi'
 import type { Modele, SeanceEnCours } from '../types'
 
 const lire = async () => {
-  const [modeles, exercices, passees] = await Promise.all([
+  const [modeles, exercices, passees, premiere, dernierExport] = await Promise.all([
     db.modeles.orderBy('ordre').toArray(),
     db.exercices.toArray(),
-    db.seances.orderBy('debut').reverse().limit(30).toArray(),
+    // Assez pour compter plus de 8 semaines d'affilée.
+    db.seances.orderBy('debut').reverse().limit(80).toArray(),
+    db.seances.orderBy('debut').first(),
+    lireReglage('dernierExport', 0),
   ])
+  const duree = (m: Modele, legere: boolean) =>
+    m.blocs.length ? dureeRestante(demarrer(m, exercices, [], 0, 0, legere)) * 1000 : 0
   return {
     passees,
+    /** Depuis quand rien n'a été sauvegardé, null s'il n'y a rien à sauvegarder. */
+    sansSauvegarde: premiere ? Math.max(dernierExport, premiere.debut) : null,
     noms: Object.fromEntries(exercices.map((e) => [e.id, e.nom])),
-    modeles: modeles.map((m) => ({
-      ...m,
-      duree: m.blocs.length ? dureeRestante(demarrer(m, exercices, [], 0, 0)) * 1000 : 0,
-    })),
+    modeles: modeles.map((m) => ({ ...m, duree: duree(m, false), dureeLegere: duree(m, true) })),
   }
+}
+
+const JOUR = 86_400_000
+
+/** Réponse à la proposition de semaine légère, valable pour la semaine qui commence ce lundi. */
+interface Legere {
+  lundi: number
+  oui: boolean
 }
 
 export function Accueil(props: {
   enCours: SeanceEnCours | null
   maintenant: number
-  commencer: (m: Modele) => void
+  commencer: (m: Modele, legere: boolean) => void
   onglets: ReactNode
 }) {
   const donnees = useBase(lire)
   const [choix, setChoix] = useState<string | null>(null)
+  const [reponse, setReponse] = useReglage<Legere | null>('semaineLegere', null)
   const jour = new Date(props.maintenant).toDateString()
   const attentes = useMemo(
     () => new Map(donnees?.modeles.map((m) => [m.id, joursAvant(m, donnees.passees, new Date(jour).getTime())])),
@@ -55,6 +69,11 @@ export function Accueil(props: {
   const choisie = donnees.modeles.find((m) => m.id === choix) ?? proposee
   const attente = proposee && attentes.get(proposee.id)
   const { enCours } = props
+  const cetteSemaine = lundi(props.maintenant)
+  const repondue = reponse?.lundi === cetteSemaine
+  const legere = repondue && reponse.oui
+  const affilee = semainesDaffilee(donnees.passees, props.maintenant)
+  const joursSansSauvegarde = donnees.sansSauvegarde ? Math.floor((props.maintenant - donnees.sansSauvegarde) / JOUR) : 0
 
   return (
     <div className="ecran accueil">
@@ -92,6 +111,25 @@ export function Accueil(props: {
                   ? 'Prochaine séance : demain'
                   : `Prochaine séance : ${JOURS[proposee.jour]}`}
             </h1>
+            {legere ? (
+              <div className="encart">
+                <p>
+                  <b>Semaine légère</b> : moitié moins de séries, mêmes charges.
+                </p>
+                <button onClick={() => setReponse({ lundi: cetteSemaine, oui: false })}>Revenir au programme normal</button>
+              </div>
+            ) : (
+              !repondue &&
+              proposerLegere(donnees.passees, props.maintenant) && (
+                <div className="encart">
+                  <p>
+                    <b>{affilee} semaines d’affilée.</b> Faire une semaine légère, avec moitié moins de séries ?
+                  </p>
+                  <button onClick={() => setReponse({ lundi: cetteSemaine, oui: true })}>Semaine légère</button>
+                  <button onClick={() => setReponse({ lundi: cetteSemaine, oui: false })}>Pas cette semaine</button>
+                </div>
+              )
+            )}
             <div className="seances" role="radiogroup" aria-label="Choisir une séance">
               {donnees.modeles.map((m) => {
                 const derniere = donnees.passees.find((s) => s.modele === m.id)
@@ -104,7 +142,7 @@ export function Accueil(props: {
                       <span>{JOURS[m.jour]}</span>
                     </span>
                     <span className="seance-info">
-                      ~{dureeSeance(m.duree)}
+                      ~{dureeSeance(legere ? m.dureeLegere : m.duree)}
                       {derniere && ` · faite ${dateCourte(derniere.debut)} en ${dureeSeance(derniere.fin - derniere.debut)}`}
                     </span>
                     {active && (
@@ -128,9 +166,14 @@ export function Accueil(props: {
                 )
               })}
             </div>
+            {joursSansSauvegarde > 30 && (
+              <p className="rappel">
+                Pas de sauvegarde depuis {joursSansSauvegarde} jours. <a href="#/aide">Sauvegarder</a>
+              </p>
+            )}
           </main>
           <footer className="dock">
-            <button className="principal" onClick={() => props.commencer(choisie)} disabled={!choisie.blocs.length}>
+            <button className="principal" onClick={() => props.commencer(choisie, legere)} disabled={!choisie.blocs.length}>
               Démarrer : {choisie.nom}
             </button>
           </footer>

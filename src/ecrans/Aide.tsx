@@ -1,11 +1,95 @@
-import { useEffect, useState } from 'react'
-import { Icone } from '../composants'
-import { estInstallee, estIPhone } from '../telephone'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { Confirmer, Icone, useBase, useReglage } from '../composants'
+import { db, jourLocal } from '../db'
+import { dateLongue } from '../format'
+import { exporter, historiqueCsv, importer, lireSauvegarde, type Sauvegarde } from '../sauvegarde'
+import { donnerFichier, estInstallee, estIPhone } from '../telephone'
 
 function changerTheme(clair: boolean) {
   localStorage.setItem('theme', clair ? 'clair' : 'sombre')
   if (clair) document.documentElement.dataset.theme = 'clair'
   else delete document.documentElement.dataset.theme
+}
+
+function Sauvegardes() {
+  const [dernier, setDernier] = useReglage('dernierExport', 0)
+  const nombre = useBase(() => db.seances.count())
+  const [message, setMessage] = useState('')
+  const [fichier, setFichier] = useState<Sauvegarde | null>(null)
+  const choisir = useRef<HTMLInputElement>(null)
+  const pluriel = (n: number) => (n ? `${n} séance${n > 1 ? 's' : ''}` : 'aucune séance')
+
+  const sauvegarder = async () => {
+    try {
+      const maintenant = Date.now()
+      const fait = await donnerFichier(`muscu-${jourLocal()}.json`, await exporter(maintenant), 'application/json')
+      if (fait) setDernier(maintenant)
+      setMessage(fait ? 'Sauvegarde créée. Garde le fichier hors de ce téléphone, par exemple dans iCloud ou Drive.' : '')
+    } catch {
+      setMessage('La sauvegarde n’a pas pu être créée. Réessaie.')
+    }
+  }
+  const lire = async (e: ChangeEvent<HTMLInputElement>) => {
+    const choisi = e.target.files?.[0]
+    // Permet de choisir deux fois de suite le même fichier.
+    e.target.value = ''
+    if (!choisi) return
+    try {
+      setFichier(lireSauvegarde(await choisi.text()))
+      setMessage('')
+    } catch (erreur) {
+      setMessage((erreur as Error).message)
+    }
+  }
+
+  return (
+    <>
+      <h2>Sauvegarde</h2>
+      <p>
+        {dernier
+          ? `Dernière sauvegarde le ${dateLongue(dernier)}.`
+          : 'Aucune sauvegarde pour l’instant. Un fichier contient tout : séances, programme, notes et poids.'}
+      </p>
+      <button className="secondaire" onClick={sauvegarder}>
+        Sauvegarder mes données
+      </button>
+      <button className="secondaire" onClick={() => choisir.current!.click()}>
+        Restaurer une sauvegarde
+      </button>
+      <button
+        className="secondaire"
+        onClick={async () => {
+          const csv = historiqueCsv(await db.seances.orderBy('debut').toArray())
+          donnerFichier(`muscu-historique-${jourLocal()}.csv`, csv, 'text/csv')
+        }}
+      >
+        Exporter l’historique en CSV
+      </button>
+      <input ref={choisir} type="file" accept=".json,application/json" hidden onChange={lire} />
+      {message && <p role="status">{message}</p>}
+      {fichier && (
+        <Confirmer
+          titre="Remplacer toutes tes données ?"
+          texte={`Sur ce téléphone : ${pluriel(nombre ?? 0)}. Dans le fichier du ${dateLongue(Date.parse(fichier.le))} : ${pluriel(fichier.donnees.seances.length)}. Tout ce qui est sur ce téléphone sera effacé et remplacé, programme compris.`}
+          action="Remplacer mes données"
+          fermer={() => setFichier(null)}
+          confirmer={() =>
+            importer(fichier).then(
+              // Repart de zéro avec les nouvelles données, séance en cours comprise.
+              () => {
+                location.hash = ''
+                location.reload()
+              },
+              () => {
+                setFichier(null)
+                setMessage('La restauration a échoué : tes données n’ont pas changé.')
+              },
+            )
+          }
+        />
+      )}
+    </>
+  )
 }
 
 export function Aide({ signaler }: { signaler: () => void }) {
@@ -54,6 +138,8 @@ export function Aide({ signaler }: { signaler: () => void }) {
           ))}
         </fieldset>
 
+        <Sauvegardes />
+
         <h2>Fin du repos</h2>
         <p>
           L’app bipe les 3 dernières secondes, puis l’écran entier clignote en jaune.{' '}
@@ -82,8 +168,8 @@ export function Aide({ signaler }: { signaler: () => void }) {
 
         <h2>Mes données</h2>
         <p>
-          Elles sont uniquement sur ce téléphone. Supprimer l’app les efface, et cette version ne sait pas encore les
-          exporter.
+          Elles sont uniquement sur ce téléphone : aucun compte, aucun serveur. Supprimer l’app les efface, d’où
+          l’intérêt d’une sauvegarde.
           {!estInstallee() &&
             (iPhone
               ? ' Tu utilises Muscu dans Safari : l’app installée aura des données séparées.'

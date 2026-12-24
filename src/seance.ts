@@ -1,6 +1,6 @@
 import { echauffement, protocoleAlternative } from './calculs'
 import { lancer } from './repos'
-import type { Bloc, Derniere, Exercice, ExerciceSeance, Modele, Seance, SeanceEnCours, Serie } from './types'
+import type { Bloc, Derniere, Exercice, ExerciceSeance, Modele, Prevu, Seance, SeanceEnCours, Serie } from './types'
 
 /** Désigne une série : `id` est l'emplacement du programme (« lundi-6a »). */
 export interface Cible {
@@ -26,6 +26,7 @@ export function joursAvant(m: Modele, passees: Seance[], maintenant: number): nu
 export function derniereFois(historique: Seance[], emplacement: string, exercice: string): Derniere | null {
   let ailleurs: Derniere | null = null
   for (const s of historique) {
+    if (s.legere) continue
     for (const e of s.blocs.flatMap((b) => b.exercices)) {
       const series = e.series.filter((x) => x.faite && x.exercice === exercice)
       if (!series.length) continue
@@ -33,6 +34,7 @@ export function derniereFois(historique: Seance[], emplacement: string, exercice
         le: s.debut,
         seance: s.nom,
         memeEmplacement: e.prevu.id === emplacement,
+        complete: series.length === e.series.length,
         series: series.map(({ charge, reps }) => ({ charge: charge ?? 0, reps })),
       }
       if (derniere.memeEmplacement) return derniere
@@ -58,7 +60,9 @@ export function demarrer(
   historique: Seance[],
   poids: number,
   maintenant: number,
+  legere = false,
 ): SeanceEnCours {
+  if (legere) modele = alleger(modele)
   const utiles = new Set(
     modele.blocs.flatMap((b) => b.exercices.flatMap((p) => [p.exercice, ...p.alternatives.map((a) => a.exercice)])),
   )
@@ -71,6 +75,7 @@ export function demarrer(
     fin: 0,
     poids,
     catalogue,
+    legere,
     blocs: modele.blocs.map((b) => ({
       ...b,
       exercices: b.exercices.map((prevu) => {
@@ -92,7 +97,7 @@ export function demarrer(
           retire: false,
           rappels,
         }
-        return choisir(vide, prevu.exercice, catalogue)
+        return choisir(vide, prevu.exercice, { catalogue, legere })
       }),
     })),
     bloc: modele.blocs[0].id,
@@ -100,8 +105,33 @@ export function demarrer(
   }
 }
 
+/** Moitié moins de séries au total, au moins une par exercice : 4, 3, 3, 3 devient 2, 2, 1, 2. */
+function alleger(m: Modele): Modele {
+  let prevues = 0
+  let gardees = 0
+  const moitie = (p: Prevu): Prevu => {
+    prevues += p.series
+    const series = Math.max(1, Math.round(prevues / 2) - gardees)
+    gardees += series
+    return { ...p, series }
+  }
+  return { ...m, blocs: m.blocs.map((b) => ({ ...b, exercices: b.exercices.map(moitie) })) }
+}
+
+/** Charge supérieure à proposer si toutes les séries ont atteint le haut de la fourchette, sans douleur. */
+function progression(e: ExerciceSeance, exercice: Exercice): number | undefined {
+  const derniere = e.dernieres[exercice.id]
+  if (!derniere?.memeEmplacement || !derniere.complete || e.rappels?.[exercice.id]) return
+  if (derniere.series.some((s) => s.reps < e.prevu.reps[1])) return
+  const charges = derniere.series.map((s) => s.charge)
+  const max = Math.max(...charges)
+  // Aux exercices au poids du corps sans lest, il n'y a pas de charge à augmenter.
+  if (exercice.type === 'corps' && !max) return
+  return charges.every((c) => c === max) ? max + exercice.palier : max
+}
+
 /** Pré-remplit les séries restantes pour cet exercice. Les séries déjà faites restent à l'exercice d'origine. */
-function choisir(e: ExerciceSeance, id: string, catalogue: Seance['catalogue']): ExerciceSeance {
+function choisir(e: ExerciceSeance, id: string, { catalogue, legere }: Pick<Seance, 'catalogue' | 'legere'>): ExerciceSeance {
   const { prevu } = e
   const derniere = e.dernieres[id]
   const plan = id === prevu.exercice ? prevu : prevu.alternatives.find((a) => a.exercice === id)
@@ -120,7 +150,8 @@ function choisir(e: ExerciceSeance, id: string, catalogue: Seance['catalogue']):
       faite: 0,
     }
   })
-  const suite = { ...e, exercice: id, series, chauffe: [] }
+  const proposition = reprendre && !faites && !legere ? progression(e, catalogue[id]) : undefined
+  const suite = { ...e, exercice: id, series, chauffe: [], proposition }
   return faites ? suite : avecChauffe(suite, catalogue)
 }
 
@@ -243,7 +274,16 @@ export function regler(s: SeanceEnCours, c: Cible, valeurs: { charge?: number; r
 
 /** Machine prise : passe à une alternative, ou revient à l'exercice prévu. */
 export const remplacer = (s: SeanceEnCours, id: string, exercice: string) =>
-  majExercice(s, id, (e) => choisir(e, exercice, s.catalogue))
+  majExercice(s, id, (e) => choisir(e, exercice, s))
+
+/** Répond à la proposition. Accepter met la nouvelle charge partout et repart du bas de la fourchette. */
+export const repondreProgression = (s: SeanceEnCours, id: string, oui: boolean) =>
+  majExercice(s, id, (e) => {
+    const { proposition, ...reste } = e
+    if (!oui || proposition === undefined) return reste
+    const series = e.series.map((x) => (x.faite ? x : { ...x, charge: proposition, reps: e.prevu.reps[0] }))
+    return avecChauffe({ ...reste, series }, s.catalogue)
+  })
 
 /** Machine prise : fait d'abord le bloc suivant. Sans effet s'il ne reste que celui-ci. */
 export function reporter(s: SeanceEnCours): SeanceEnCours {
