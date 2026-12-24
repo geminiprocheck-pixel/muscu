@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Muscu</title>
+    <meta name="description" content="Suivi de musculation, sans compte et hors connexion." />
+    <meta name="theme-color" content="#0d1b2e" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Muscu" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icone-180.png" />
+    <script>
+      // Avant le premier affichage, pour éviter un éclair sombre en mode clair.
+      if (localStorage.getItem('theme') === 'clair') document.documentElement.dataset.theme = 'clair'
+    </script>
+    <script type="module" crossorigin src="./assets/index-7YDzNUCy.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CRAYDbzl.css">
+  <link rel="manifest" href="./manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
