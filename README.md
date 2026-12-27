@@ -41,8 +41,8 @@ L'app le rappelle après 30 jours sans sauvegarde. Supprimer l'app efface les do
 
 ## Limites
 
-- Écran verrouillé ou autre app au premier plan : le téléphone endort l'app. Au choix dans Aide et réglages : une notification avec l'heure de fin (sans décompte ni sonnerie), ou le lecteur audio de l'écran verrouillé (décompte et sonnerie, mais il met la musique en pause). Le lecteur n'a pas été vérifié sur un vrai iPhone.
-- iPhone : pas de vibration, et le mode silencieux coupe les bips. Le flash plein écran prend le relais.
+- Écran verrouillé ou autre app au premier plan : le téléphone endort l'app. Sur iPhone, le bouton **Horloge** lance le vrai minuteur du téléphone par un raccourci « Repos Muscu », à créer une fois. Une notification avec l'heure de fin est aussi proposée, sans décompte ni sonnerie.
+- Les bips sont éteints au départ : l'app n'ouvre alors aucun son et ne peut pas interrompre la musique. Le flash plein écran signale la fin. Pas de vibration sur iPhone.
 
 ## Repères dans le code
 

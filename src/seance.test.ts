@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { CATALOGUE, MODELES } from './programme'
+import { CONSTANTS as MODELES } from './essais'
+import { CATALOGUE } from './programme'
 import { resteMs } from './repos'
 import {
   blocAffiche,

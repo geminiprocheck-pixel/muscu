@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { modifier } from './edition'
-import { CATALOGUE, MODELES } from './programme'
+import { CONSTANTS as MODELES } from './essais'
+import { CATALOGUE } from './programme'
 import { basculerDouleur, blocAffiche, demarrer, etape, regler, repondreProgression, terminer, toutFini, valider } from './seance'
 import type { Modele, Seance } from './types'
 

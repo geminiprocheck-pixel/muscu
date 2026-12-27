@@ -30,6 +30,7 @@ import {
   masquerChauffe,
   MAXIMUM,
   noterSerie,
+  perte,
   OBJECTIF,
   presse,
   presser,
@@ -47,9 +48,10 @@ import {
   valider,
 } from '../seance'
 import { paliersFranchis, type RecordBattu, recordEnDirect, recordsDuJour, tonnage } from '../suivi'
-import { toucher } from '../telephone'
+import { estIPhone, toucher } from '../telephone'
 import type { Bloc, Exercice, ExerciceSeance, Seance, SeanceEnCours, TypeCharge } from '../types'
 import { ChoixExercice } from './ChoixExercice'
+import { BoutonHorloge } from './Horloge'
 
 interface Props {
   seance: SeanceEnCours
@@ -103,6 +105,7 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
   )
   const dernierAppui = useRef(-Infinity)
   const [exploit, setExploit] = useState<{ id: number; titre: string; detail: string } | null>(null)
+  const [aChanger, setAChanger] = useState<string | null>(null)
   /** Compte les validations : chacune relance l'onde de la barre du bas. */
   const [coups, setCoups] = useState(0)
 
@@ -186,6 +189,10 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
             prochaine={prochaine}
             cible={cible}
             choisir={(c) => setChoix(memeCible(c, prochaine) ? null : c)}
+            changer={() => {
+              setAChanger(x.prevu.id)
+              setOuvert('machine')
+            }}
             suivante={etapeDe(bloc, x.prevu.id)}
             noter={() => setNoteDe(s.catalogue[x.exercice])}
             douleur={() => agir((y) => basculerDouleur(y, x.exercice))}
@@ -225,9 +232,12 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
                   Note de la série
                 </button>
               ) : (
-                <button className="discret" onClick={() => setOuvert('machine')}>
+                <button className="discret" onClick={() => {
+                    setAChanger(e.prevu.id)
+                    setOuvert('machine')
+                  }}>
                   <Icone nom="echange" />
-                  Machine prise
+                  Changer
                 </button>
               )}
             </div>
@@ -242,6 +252,7 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
               cible={cible}
               choisie={choix !== null}
               enRepos={enRepos}
+              reste={s.repos ? resteMs(s.repos, maintenant) / 1000 : 0}
               principal={principal}
               valider={() => validerCible(cible)}
               devalider={() => {
@@ -277,10 +288,10 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
           }}
         />
       )}
-      {ouvert === 'machine' && e && (
-        <MachinePrise
+      {ouvert === 'machine' && aChanger && (
+        <Changer
           s={s}
-          e={e}
+          depart={aChanger}
           fermer={fermer}
           faire={(f) => {
             setChoix(null)
@@ -409,6 +420,8 @@ function Fiche(props: {
   /** Prochaine série de cet exercice, pour le commencer avant l'autre dans un superset. */
   suivante: Cible | null
   noter: () => void
+  /** Prendre un autre exercice à la place. */
+  changer: () => void
   douleur: () => void
   afficherChauffe: () => void
   progresser: (oui: boolean) => void
@@ -450,13 +463,20 @@ function Fiche(props: {
           {ex.nom}
         </h1>
         {detail && (
-          <button
-            className="carre"
-            onClick={props.noter}
-            aria-label={ex.note ? 'Modifier la note' : 'Ajouter une note'}
-          >
-            <Icone nom="crayon" />
-          </button>
+          <span className="fiche-actions">
+            {props.suivante && (
+              <button className="carre" onClick={props.changer} aria-label={`Changer ${ex.nom}`}>
+                <Icone nom="echange" />
+              </button>
+            )}
+            <button
+              className="carre"
+              onClick={props.noter}
+              aria-label={ex.note ? 'Modifier la note' : 'Ajouter une note'}
+            >
+              <Icone nom="crayon" />
+            </button>
+          </span>
         )}
         {!detail && props.suivante && (
           <button className="discret" onClick={() => props.choisir(props.suivante!)}>
@@ -471,6 +491,7 @@ function Fiche(props: {
               {e.prevu.series} × {fourchette(e.prevu.reps)}
             </b>
             {props.repos > 0 && <> · repos {dureeRepos(props.repos)}</>}
+            {perte(e.prevu, ex.type) > 0 && !!e.series[0].charge && e.series.length > 1 && <> · −{perte(e.prevu, ex.type)} % par série</>}
             {e.prevu.consigne && <> · {e.prevu.consigne}</>}
           </p>
           <p className="derniere">
@@ -498,7 +519,9 @@ function Fiche(props: {
       )}
       {detail && e.proposition !== undefined && !commence(e) && (
         <div className="proposition">
-          <p>Toutes tes séries ont atteint {e.prevu.reps[1]} reps la dernière fois.</p>
+          <p>
+            {perte(e.prevu, ex.type) ? 'Ta série lourde a' : 'Toutes tes séries ont'} atteint {e.prevu.reps[1]} reps la dernière fois.
+          </p>
           <button onClick={() => props.progresser(true)}>Passer à {charge(e.proposition, ex.type)}</button>
           <button onClick={() => props.progresser(false)}>Garder {charge(e.series[0].charge, ex.type)}</button>
         </div>
@@ -690,6 +713,8 @@ function Actions(props: {
   cible: Cible
   choisie: boolean
   enRepos: boolean
+  /** Secondes de repos restantes. */
+  reste: number
   principal: (action: () => void) => () => void
   valider: () => void
   devalider: () => void
@@ -713,7 +738,14 @@ function Actions(props: {
     )
   // On s'échauffe pendant le repos de l'exercice précédent : cocher l'échauffement ne le coupe pas.
   if (props.enRepos && !props.choisie && !cible.chauffe)
-    return (
+    return estIPhone() ? (
+      <div className="deux">
+        <BoutonHorloge secondes={props.reste} />
+        <button className="secondaire" onClick={principal(props.passerRepos)}>
+          Passer le repos
+        </button>
+      </div>
+    ) : (
       <button className="secondaire grand" onClick={principal(props.passerRepos)}>
         Passer le repos
       </button>
@@ -778,16 +810,16 @@ function SaisieSerie(props: {
   )
 }
 
-/** Quelle machine est prise, puis quoi faire à la place. */
-function MachinePrise(props: {
+/** Faire autre chose à la place d'un exercice : une envie, une gêne ou une machine prise. */
+function Changer(props: {
   s: SeanceEnCours
-  /** L'exercice en cours, choisi d'avance. */
-  e: ExerciceSeance
+  /** L'exercice choisi d'avance. */
+  depart: string
   fermer: () => void
   faire: (f: (s: SeanceEnCours) => SeanceEnCours) => void
 }) {
   const { s, faire } = props
-  const [prise, setPrise] = useState(props.e.prevu.id)
+  const [prise, setPrise] = useState(props.depart)
   const [catalogue, setCatalogue] = useState(false)
   const base = useBase(async () => ({
     exercices: await db.exercices.toArray(),
@@ -798,6 +830,7 @@ function MachinePrise(props: {
   const aFaire = bloc.exercices.filter((x) => !x.retire && x.series.some((y) => !y.faite))
   const e = bloc.exercices.find((x) => x.prevu.id === prise)!
   const autres = aFaire.filter((x) => x !== e)
+  const restantes = e.series.filter((x) => !x.faite).length
   const origine = supersetOrigine(s, prise)
   const options = [{ exercice: e.prevu.exercice, charge: e.prevu.charge }, ...e.prevu.alternatives].filter(
     (a) => a.exercice !== e.exercice,
@@ -817,15 +850,20 @@ function MachinePrise(props: {
     )
 
   return (
-    <Feuille titre={aFaire.length > 1 ? 'Quelle machine est prise ?' : `${nom(e)} : machine prise`} fermer={props.fermer}>
+    <Feuille titre={aFaire.length > 1 ? 'Quel exercice changer ?' : `Changer ${nom(e)}`} fermer={props.fermer}>
       {aFaire.length > 1 && (
         <Segments
-          nom="Machine prise"
+          nom="Exercice à changer"
           valeur={prise}
           options={aFaire.map((x): [string, string] => [x.prevu.id, nom(x)])}
           choisir={setPrise}
         />
       )}
+      <p className="apercu">
+        {commence(e)
+          ? `Tes séries déjà faites sont gardées, ${restantes > 1 ? `les ${restantes} restantes changent` : 'la dernière change'}.`
+          : 'Pour aujourd’hui seulement : le programme ne change pas.'}
+      </p>
       <ul className="choix">
         {origine && (
           <li>
@@ -870,7 +908,7 @@ function MachinePrise(props: {
         {apres && (
           <li>
             <button onClick={() => faire(reporter)}>
-              <b>{autres.length ? 'Les deux sont prises : reporter' : 'Reporter à plus tard'}</b>
+              <b>{autres.length ? 'Reporter les deux' : 'Reporter à plus tard'}</b>
               <span>Faire d’abord : {apres.exercices.filter(visible).map(nom).join(' + ')}</span>
             </button>
           </li>

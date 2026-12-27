@@ -1,7 +1,7 @@
-import { echauffement, protocoleAlternative } from './calculs'
+import { degressifHabituel, degressive, echauffement, protocoleAlternative, repsEnPlus, suivre } from './calculs'
 import { lancer } from './repos'
 import { meilleurDe } from './suivi'
-import type { Bloc, Derniere, Exercice, ExerciceSeance, Meilleur, Modele, Prevu, Seance, SeanceEnCours, Serie } from './types'
+import type { Bloc, Derniere, Exercice, ExerciceSeance, Meilleur, Modele, Prevu, Seance, SeanceEnCours, Serie, TypeCharge } from './types'
 
 /** Désigne une série : `id` est l'emplacement du programme (« lundi-6a »). */
 export interface Cible {
@@ -102,7 +102,7 @@ export function demarrer(
           rappels,
           meilleurs,
         }
-        return choisir(vide, prevu.exercice, { catalogue, legere })
+        return choisir(vide, prevu.exercice, { catalogue, legere, poids })
       }),
     })),
     bloc: modele.blocs[0].id,
@@ -123,20 +123,31 @@ function alleger(m: Modele): Modele {
   return { ...m, blocs: m.blocs.map((b) => ({ ...b, exercices: b.exercices.map(moitie) })) }
 }
 
-/** Charge supérieure à proposer si toutes les séries ont atteint le haut de la fourchette, sans douleur. */
+/** Ce que chaque série perd sur la première, en %. */
+export const perte = (p: Prevu, type: TypeCharge) => p.degressif ?? degressifHabituel(type)
+
+/**
+ * Charge supérieure à proposer, sans douleur, quand le haut de la fourchette est atteint : sur la série lourde
+ * en dégressif, sur toutes les séries à charge constante.
+ */
 function progression(e: ExerciceSeance, exercice: Exercice): number | undefined {
   const derniere = e.dernieres[exercice.id]
   if (!derniere?.memeEmplacement || !derniere.complete || e.rappels?.[exercice.id]) return
-  if (derniere.series.some((s) => s.reps < e.prevu.reps[1])) return
+  const jugees = perte(e.prevu, exercice.type) ? derniere.series.slice(0, 1) : derniere.series
+  if (jugees.some((s) => s.reps < e.prevu.reps[1])) return
   const charges = derniere.series.map((s) => s.charge)
   const max = Math.max(...charges)
   // Aux exercices au poids du corps sans lest, il n'y a pas de charge à augmenter.
   if (exercice.type === 'corps' && !max) return
-  return charges.every((c) => c === max) ? max + exercice.palier : max
+  return perte(e.prevu, exercice.type) || charges.every((c) => c === max) ? max + exercice.palier : max
 }
 
 /** Pré-remplit les séries restantes pour cet exercice. Les séries déjà faites restent à l'exercice d'origine. */
-function choisir(e: ExerciceSeance, id: string, { catalogue, legere }: Pick<Seance, 'catalogue' | 'legere'>): ExerciceSeance {
+function choisir(
+  e: ExerciceSeance,
+  id: string,
+  { catalogue, legere, poids }: Pick<Seance, 'catalogue' | 'legere' | 'poids'>,
+): ExerciceSeance {
   const { prevu } = e
   const derniere = e.dernieres[id]
   const plan = id === prevu.exercice ? prevu : prevu.alternatives.find((a) => a.exercice === id)
@@ -155,6 +166,18 @@ function choisir(e: ExerciceSeance, id: string, { catalogue, legere }: Pick<Sean
       faite: 0,
     }
   })
+  // Charges identiques : on part lourd puis on décharge, avec plus de reps. Des charges déjà variées
+  // la dernière fois sont les tiennes, elles restent telles quelles.
+  const restantes = series.filter((x) => !x.faite)
+  const [premiere] = restantes
+  const pourcent = perte(prevu, catalogue[id].type)
+  if (pourcent && premiere?.charge && restantes.every((x) => x.charge === premiere.charge)) {
+    const { charge, reps } = premiere
+    restantes.forEach((x, i) => {
+      x.charge = degressive(charge, i, pourcent, catalogue[id], poids)
+      if (x.charge !== charge) x.reps = reps + repsEnPlus(i, pourcent)
+    })
+  }
   const proposition = reprendre && !faites && !legere ? progression(e, catalogue[id]) : undefined
   const suite = { ...e, exercice: id, series, chauffe: [], proposition }
   return faites ? suite : avecChauffe(suite, catalogue)
@@ -260,20 +283,36 @@ export function devalider(s: SeanceEnCours, c: Cible): SeanceEnCours {
 }
 
 /**
- * Change une série. La nouvelle charge suit sur les séries restantes qui avaient la même.
+ * Change une série. En dégressif, les séries restantes suivent avec le même écart. À charge constante, seules
+ * suivent celles qui avaient la même charge.
  * Les reps ne suivent que la première fois : ensuite, chaque série montre les siennes de la dernière séance.
  */
 export function regler(s: SeanceEnCours, c: Cible, valeurs: { charge?: number; reps?: number }): SeanceEnCours {
   return majExercice(s, c.id, (e) => {
     const avant = e.series[c.serie]
     const premiereFois = !e.dernieres[avant.exercice]?.memeEmplacement
+    const exercice = s.catalogue[avant.exercice]
+    const suivante = (x: Serie, rang: number) => {
+      if (valeurs.charge === undefined) return x.charge
+      const pourcent = perte(e.prevu, exercice.type)
+      // La charge n'était pas encore connue : on la décline sur toutes les séries.
+      if (!avant.charge || x.charge === null) return degressive(valeurs.charge, rang, pourcent, exercice, s.poids)
+      if (x.charge === degressive(avant.charge, rang, pourcent, exercice, s.poids))
+        return degressive(valeurs.charge, rang, pourcent, exercice, s.poids)
+      return !pourcent || x.charge > avant.charge ? x.charge : suivre(x.charge, avant.charge, valeurs.charge, exercice, s.poids)
+    }
     const series = e.series.map((x, i) => {
       if (i === c.serie) return { ...x, ...valeurs }
       if (i < c.serie || x.faite || x.exercice !== avant.exercice) return x
       return {
         ...x,
-        charge: x.charge === avant.charge ? (valeurs.charge ?? x.charge) : x.charge,
-        reps: premiereFois && x.reps === avant.reps ? (valeurs.reps ?? x.reps) : x.reps,
+        charge: suivante(x, i - c.serie),
+        reps:
+          premiereFois && valeurs.reps
+            ? Math.max(1, x.reps + valeurs.reps - avant.reps)
+            : x.charge === null && valeurs.charge
+              ? x.reps + repsEnPlus(i - c.serie, perte(e.prevu, exercice.type))
+              : x.reps,
       }
     })
     const n = { ...e, series }
@@ -335,12 +374,18 @@ export function reunir(s: SeanceEnCours, id: string): SeanceEnCours {
   }
 }
 
-/** Répond à la proposition. Accepter met la nouvelle charge partout et repart du bas de la fourchette. */
+/** Répond à la proposition. Accepter part de la nouvelle charge et repart du bas de la fourchette. */
 export const repondreProgression = (s: SeanceEnCours, id: string, oui: boolean) =>
   majExercice(s, id, (e) => {
     const { proposition, ...reste } = e
     if (!oui || proposition === undefined) return reste
-    const series = e.series.map((x) => (x.faite ? x : { ...x, charge: proposition, reps: e.prevu.reps[0] }))
+    const exercice = s.catalogue[e.exercice]
+    const pourcent = perte(e.prevu, exercice.type)
+    const series = e.series.map((x, i) => {
+      if (x.faite) return x
+      const charge = degressive(proposition, i, pourcent, exercice, s.poids)
+      return { ...x, charge, reps: e.prevu.reps[0] + (charge === proposition ? 0 : repsEnPlus(i, pourcent)) }
+    })
     return avecChauffe({ ...reste, series }, s.catalogue)
   })
 

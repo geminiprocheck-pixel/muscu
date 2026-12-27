@@ -1,10 +1,10 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
-import { Confirmer, Icone, Segments, useBase, useReglage } from '../composants'
+import { Confirmer, Icone, useBase, useReglage } from '../composants'
 import { db, jourLocal } from '../db'
 import { dateLongue } from '../format'
-import type { HorsApp } from '../horsapp'
 import { exporter, historiqueCsv, importer, lireSauvegarde, type Sauvegarde } from '../sauvegarde'
 import { donnerFichier, estInstallee, estIPhone } from '../telephone'
+import { GuideHorloge } from './Horloge'
 
 function changerTheme(clair: boolean) {
   localStorage.setItem('theme', clair ? 'clair' : 'sombre')
@@ -93,22 +93,39 @@ function Sauvegardes() {
   )
 }
 
-/** Notification ou lecteur : chacun a une limite, dite avant de choisir. */
-function QuandJeQuitte(props: { choix: HorsApp; choisir: (v: HorsApp) => Promise<boolean> }) {
+function Bascule(props: { nom: string; oui: boolean; changer: (oui: boolean) => void }) {
+  return (
+    <label className="champ">
+      <span>{props.nom}</span>
+      <input type="checkbox" role="switch" checked={props.oui} onChange={(e) => props.changer(e.target.checked)} />
+    </label>
+  )
+}
+
+function QuandJeQuitte(props: { notification: boolean; choisir: (oui: boolean) => Promise<boolean> }) {
   const [refus, setRefus] = useState(false)
+  const [guide, setGuide] = useState(false)
+  const [, setPret] = useReglage('horloge', false)
   const iPhone = estIPhone()
   return (
     <>
       <h2>Quand tu quittes l’app</h2>
-      <Segments<HorsApp>
-        nom="Quand tu quittes l’app"
-        valeur={props.choix}
-        options={[
-          ['rien', 'Rien'],
-          ['notification', 'Notification'],
-          ['lecteur', 'Lecteur'],
-        ]}
-        choisir={(v) => props.choisir(v).then((ok) => setRefus(!ok))}
+      {iPhone && (
+        <>
+          <p>
+            Pendant un repos, le bouton <b>Horloge</b> lance le minuteur de l’iPhone : tu le vois défiler hors de l’app, et il
+            sonne à la fin. Ajouter 15 s ou passer le repos dans Muscu ne le modifie pas.
+          </p>
+          <button className="secondaire" onClick={() => setGuide(true)}>
+            Préparer le minuteur de l’iPhone
+          </button>
+          {guide && <GuideHorloge secondes={60} fermer={() => setGuide(false)} pret={() => setPret(true)} />}
+        </>
+      )}
+      <Bascule
+        nom="Notification avec l’heure de fin"
+        oui={props.notification}
+        changer={(oui) => props.choisir(oui).then((ok) => setRefus(!ok))}
       />
       {refus && (
         <p role="status">
@@ -117,34 +134,26 @@ function QuandJeQuitte(props: { choix: HorsApp; choisir: (v: HorsApp) => Promise
             : 'Les notifications sont bloquées. Autorise Muscu dans les réglages de notifications du téléphone, puis réessaie.'}
         </p>
       )}
-      {props.choix === 'rien' && (
-        <p>Le temps reste juste à ton retour, mais rien ne s’affiche et rien ne sonne pendant que l’app est fermée.</p>
-      )}
-      {props.choix === 'notification' && (
-        <p>
-          En quittant l’app pendant un repos, une notification donne son <b>heure de fin</b> et la série suivante. Elle ne
-          décompte pas, et le plus souvent <b>rien ne sonne à la fin</b> : le téléphone endort l’app. Ta musique continue.
-        </p>
-      )}
-      {props.choix === 'lecteur' && (
-        <p>
-          Le repos s’affiche comme un morceau sur l’écran verrouillé, avec le <b>temps qui défile</b>, et sonne à la fin,
-          même en mode silencieux. En échange, <b>ta musique se met en pause</b> à chaque repos. Essaie-le d’abord avec un repos
-          d’une minute : certaines versions d’iOS coupent le son des apps web en arrière-plan.
-        </p>
-      )}
+      <p>
+        Elle s’affiche en quittant l’app pendant un repos, avec la série suivante. Elle ne décompte pas et, le plus souvent,
+        ne sonne pas à la fin : le téléphone endort l’app.
+      </p>
     </>
   )
 }
 
 export function Aide({
   signaler,
-  horsApp,
-  choisirHorsApp,
+  notification,
+  choisirNotification,
+  bips,
+  choisirBips,
 }: {
   signaler: () => void
-  horsApp: HorsApp
-  choisirHorsApp: (v: HorsApp) => Promise<boolean>
+  notification: boolean
+  choisirNotification: (oui: boolean) => Promise<boolean>
+  bips: boolean
+  choisirBips: (oui: boolean) => void
 }) {
   const [clair, setClair] = useState(document.documentElement.dataset.theme === 'clair')
   const [protege, setProtege] = useState<boolean>()
@@ -191,16 +200,19 @@ export function Aide({
           ))}
         </fieldset>
 
-        <QuandJeQuitte choix={horsApp} choisir={choisirHorsApp} />
+        <QuandJeQuitte notification={notification} choisir={choisirNotification} />
 
         <Sauvegardes />
 
         <h2>Fin du repos</h2>
         <p>
-          L’app bipe les 3 dernières secondes, puis l’écran entier clignote en orange vif.{' '}
-          {iPhone
-            ? 'En mode silencieux, l’iPhone coupe les bips : fie-toi au flash. Il n’y a pas de vibration, Safari ne la permet pas.'
-            : 'Le téléphone vibre aussi, s’il le permet. Les bips suivent le volume du son multimédia, pas celui de la sonnerie.'}
+          L’écran entier clignote en orange vif.{' '}
+          {iPhone ? 'Il n’y a pas de vibration, Safari ne la permet pas.' : 'Le téléphone vibre aussi, s’il le permet.'}
+        </p>
+        <Bascule nom="Bips avant la fin" oui={bips} changer={choisirBips} />
+        <p>
+          Éteints, Muscu n’ouvre aucun son : ta musique ne peut pas être coupée. Allumés, ils se mélangent normalement à ta
+          musique{iPhone ? ', et se taisent en mode silencieux' : ''}. Si elle s’arrête quand même, éteins-les.
         </p>
         <button className="secondaire" onClick={signaler}>
           Tester le signal

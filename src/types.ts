@@ -52,6 +52,8 @@ export interface Prevu {
   chargeLe?: number
   echauffement: Protocole
   facultatif: boolean
+  /** Pourcentage retiré à chaque série : lourd d'abord, puis on décharge. Absent : 5 aux tractions, 10 ailleurs. Zéro : charge constante. */
+  degressif?: number
   consigne: string
   alternatives: Alternative[]
 }

@@ -12,7 +12,8 @@ import {
   supprimerExercice,
   trouver,
 } from './edition'
-import { CATALOGUE, MODELES } from './programme'
+import { CONSTANTS as MODELES } from './essais'
+import { CATALOGUE } from './programme'
 import { blocAffiche, demarrer, douleurRecente, basculerDouleur, etape, regler, terminer, valider } from './seance'
 import type { Modele, Seance } from './types'
 

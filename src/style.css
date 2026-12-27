@@ -137,6 +137,7 @@ a {
 
 button,
 a.principal,
+a.secondaire,
 a.discret,
 a.carre {
   display: inline-flex;
@@ -372,6 +373,10 @@ a.carre {
 }
 .fiche-titre h1 {
   padding-top: 8px;
+}
+.fiche-actions {
+  flex: none;
+  display: flex;
 }
 .fiche-titre .carre {
   color: var(--texte-2);

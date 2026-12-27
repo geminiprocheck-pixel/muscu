@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { chauffeInadaptee, echauffement } from '../calculs'
+import { chauffeInadaptee, degressive, echauffement } from '../calculs'
 import { Champ, Compteur, Confirmer, Icone, Liste, Saisie } from '../composants'
 import {
   blocContenant,
@@ -13,6 +13,7 @@ import {
   trouver,
 } from '../edition'
 import { charge, dureeRepos, nombre } from '../format'
+import { perte } from '../seance'
 import { type ChargeReps, type Exercice, type Modele, type Muscle, MUSCLES, type Prevu, type Protocole } from '../types'
 import { ChoixExercice, TYPES } from './ChoixExercice'
 import { Retour } from './Programme'
@@ -107,6 +108,17 @@ export function Emplacement(props: {
           plus={() => reglerCharge((kg) => (kg ?? 0) + e.palier)}
           saisir={() => setOuvert({ quoi: 'charge' })}
         />
+        <Compteur
+          nom="Décharge par série"
+          valeur={perte(p, e.type) ? `−${perte(p, e.type)} %` : 'Aucune'}
+          moins={perte(p, e.type) > 0 && (() => regler((x) => ({ degressif: Math.max(0, perte(x, e.type) - 5) })))}
+          plus={perte(p, e.type) < 40 && (() => regler((x) => ({ degressif: Math.min(40, perte(x, e.type) + 5) })))}
+        />
+        {!!p.charge && p.series > 1 && perte(p, e.type) > 0 && (
+          <p className="apercu">
+            {Array.from({ length: p.series }, (_, i) => charge(degressive(p.charge, i, perte(p, e.type), e, props.poids), e.type)).join(', ')}
+          </p>
+        )}
         <Compteur
           nom={bloc.exercices.length > 1 ? 'Repos après le tour' : 'Repos'}
           valeur={dureeRepos(bloc.repos)}

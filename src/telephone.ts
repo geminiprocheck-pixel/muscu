@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { lecteurJoue } from './horsapp'
 
 // --- Son et vibration ---
 
 let audio: AudioContext | undefined
+
+/** Referme le son, pour être sûr de ne jamais gêner la musique d'une autre app. */
+export function couperSon() {
+  audio?.close().catch(() => {})
+  audio = undefined
+}
 
 /** Les téléphones bloquent le son avant le premier appui, et parfois de nouveau au retour dans l'app. */
 export function debloquerSon() {
@@ -18,7 +23,7 @@ export function debloquerSon() {
 
 function note(frequence: number, duree: number, dans = 0) {
   // Sans ce test, un bip resté bloqué partirait au prochain appui, bien après le repos.
-  if (audio?.state !== 'running' || lecteurJoue()) return
+  if (audio?.state !== 'running') return
   const debut = audio.currentTime + dans
   const oscillateur = audio.createOscillator()
   const volume = audio.createGain()

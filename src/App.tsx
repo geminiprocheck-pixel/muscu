@@ -13,17 +13,16 @@ import {
   type Contenu,
   demanderNotifications,
   heure,
-  type HorsApp,
   notificationsPossibles,
   notifier,
-  useLecteur,
   useNotification,
 } from './horsapp'
-import { basculerMinuteur, calage, dureeTotale, etat, PREPARATION } from './minuteurs'
-import { basculerPause, resteMs } from './repos'
+import { calage, dureeTotale, etat, PREPARATION } from './minuteurs'
+import { resteMs } from './repos'
 import { blocAffiche, etape } from './seance'
 import {
   bip,
+  couperSon,
   debloquerSon,
   estInstallee,
   sonnerFin,
@@ -32,7 +31,7 @@ import {
   useMaintenant,
   useNouvelleVersion,
 } from './telephone'
-import type { Minuteur, Modele, Repos, SeanceEnCours } from './types'
+import type { Minuteur, Modele, SeanceEnCours } from './types'
 
 function useRoute() {
   const [route, setRoute] = useState(location.hash)
@@ -108,7 +107,7 @@ export function App() {
   const nouvelleVersion = useNouvelleVersion()
 
   // Hors de l'app : le repos de la séance d'abord, sinon le minuteur de l'onglet dédié.
-  const [horsApp, setHorsApp] = useReglage<HorsApp | null>('horsApp', null)
+  const [horsApp, setHorsApp] = useReglage<string | null>('horsApp', null)
   const reposSeance = repos && resteMs(repos, maintenant) > 0 ? repos : null
   const suite = aFaireMaintenant(seance)
   const detailRepos = suite ? `Ensuite : ${suite.nom}, ${suite.serie}` : ''
@@ -125,24 +124,19 @@ export function App() {
         }
       : libreActif && resumeLibre(libreActif, maintenantMinuteur),
   )
-  // Le lecteur suit aussi un repos lancé depuis l'onglet Minuteurs.
-  const reposLibre: Repos | null =
-    minuteur?.reglage.type === 'repos' && libre
-      ? {
-          fin: minuteur.debut + minuteur.ajout + minuteur.reglage.duree * 1000,
-          pause: minuteur.pause === null ? null : libre.ms,
-        }
-      : null
-  // Sans repos en cours, le dernier fini reste transmis : sa sonnerie est à la fin du morceau.
-  const dernierRepos = !repos || (reposLibre && reposLibre.fin > repos.fin) ? reposLibre : repos
-  useLecteur(horsApp === 'lecteur', reposSeance ?? (libreActif && reposLibre) ?? dernierRepos, { titre: 'Repos', detail: reposSeance ? detailRepos : 'Muscu' }, () =>
-    reposSeance
-      ? setSeance((s) => s && s.repos && { ...s, repos: basculerPause(s.repos, Date.now()) })
-      : libreActif && setMinuteur(basculerMinuteur(libreActif, Date.now())),
-  )
-  const choisirHorsApp = async (v: HorsApp) => {
-    if (v === 'notification' && !(await demanderNotifications())) return false
-    setHorsApp(v)
+  /** Les bips sont éteints au départ : rien ne doit pouvoir interrompre la musique. */
+  const [bips, setBips] = useReglage('bips', false)
+  useEffect(() => {
+    if (!bips) return
+    document.addEventListener('click', debloquerSon)
+    return () => {
+      document.removeEventListener('click', debloquerSon)
+      couperSon()
+    }
+  }, [bips])
+  const choisirHorsApp = async (oui: boolean) => {
+    if (oui && !(await demanderNotifications())) return false
+    setHorsApp(oui ? 'notification' : 'rien')
     return true
   }
   /** L'app n'est plus à l'écran mais tourne encore, ce que certains téléphones permettent un moment. */
@@ -153,8 +147,6 @@ export function App() {
   useEffect(() => {
     // Avant toute saisie. Dans un navigateur, on attend la première séance : certains posent la question.
     if (estInstallee()) navigator.storage?.persist?.().catch(() => {})
-    document.addEventListener('click', debloquerSon)
-    return () => document.removeEventListener('click', debloquerSon)
   }, [])
 
   // À l'ouverture : une séance en cours se rouvre directement.
@@ -329,8 +321,10 @@ export function App() {
     <>
       {route === '#/aide' ? (
         <Aide
-          horsApp={horsApp ?? 'rien'}
-          choisirHorsApp={choisirHorsApp}
+          notification={horsApp === 'notification'}
+          choisirNotification={choisirHorsApp}
+          bips={bips ?? false}
+          choisirBips={setBips}
           signaler={() => {
             sonnerFin()
             signaler('', 'Repos terminé')
@@ -393,7 +387,7 @@ export function App() {
                   <button onClick={() => location.reload()}>Mettre à jour</button>
                 </div>
               )}
-              {!nouvelleVersion && horsApp === null && notificationsPossibles() && estInstallee() && (
+              {!nouvelleVersion && (horsApp === null || horsApp === 'lecteur') && notificationsPossibles() && estInstallee() && (
                 <div className="avis calme">
                   <p>
                     Voir ton repos quand tu quittes l’app ? <a href="#/aide">Choisir</a>

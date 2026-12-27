@@ -1,4 +1,4 @@
-import type { ChargeReps, Protocole, TypeCharge } from './types'
+import type { ChargeReps, Exercice, Protocole, TypeCharge } from './types'
 
 /**
  * Arrondi au palier réel du matériel, compté depuis la charge de travail :
@@ -19,6 +19,44 @@ const PARTS: Record<'lourd' | 'modere' | 'leger' | 'lest', [part: number, reps: 
   ],
   leger: [[0.5, 8]],
   lest: [[0.5, 3]],
+}
+
+/** Pourcentage retiré à chaque série quand rien n'est réglé. Moins aux tractions, où il se compte corps compris. */
+export const degressifHabituel = (type: TypeCharge) => (type === 'lest' ? 5 : 10)
+
+/** Une charge plus légère se fait plus longtemps : une rep de plus par tranche de 5 % retirée. */
+export const repsEnPlus = (rang: number, pourcent: number) => Math.round((pourcent * rang) / 5)
+
+/** Ce que les muscles déplacent : aux tractions, le corps en plus du lest. */
+const totale = (kg: number, type: TypeCharge, poids: number) => (type === 'lest' ? poids + kg : kg)
+
+/** Enlève une part de la charge, par crans entiers. Un cran au moins, sauf s'il pèse plus du quart de la charge. */
+function baisser(charge: number, part: number, { type, palier }: Pick<Exercice, 'type' | 'palier'>, poids: number): number {
+  if (part <= 0 || !charge) return charge
+  const base = totale(charge, type, poids)
+  const crans = Math.round((base * part) / palier) || (palier <= base / 4 ? 1 : 0)
+  return Math.max(type === 'lest' || type === 'corps' ? 0 : Math.min(palier, charge), charge - crans * palier)
+}
+
+/** Charge de la série `rang`, à partir de la première : 80, 72, 64… */
+export const degressive = (
+  premiere: number | null,
+  rang: number,
+  pourcent: number,
+  exercice: Pick<Exercice, 'type' | 'palier'>,
+  poids: number,
+) => (premiere === null ? null : baisser(premiere, (pourcent * rang) / 100, exercice, poids))
+
+/** Une série plus légère que celle qu'on vient de changer garde le même écart, en proportion. */
+export function suivre(
+  charge: number,
+  avant: number,
+  apres: number,
+  exercice: Pick<Exercice, 'type' | 'palier'>,
+  poids: number,
+): number {
+  const ecart = 1 - totale(charge, exercice.type, poids) / totale(avant, exercice.type, poids)
+  return baisser(apres, ecart, exercice, poids)
 }
 
 /** Séries d'échauffement, toujours croissantes et sous la charge de travail. */

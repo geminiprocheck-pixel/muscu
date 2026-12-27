@@ -34,11 +34,13 @@ Application personnelle : pas de compte, pas de serveur, pas de publicité, pas 
 
 - Interface entièrement en français, charges en kg.
 - Les minuteurs se calculent à partir d'une heure de fin enregistrée, jamais en comptant des ticks.
-- Une PWA sans serveur ne peut pas sonner de façon fiable écran verrouillé : l'aide le dit clairement, y compris pour la notification et le lecteur (`src/horsapp.ts`).
+- Une PWA sans serveur ne peut pas sonner de façon fiable écran verrouillé : l'aide le dit clairement, et propose de lancer le minuteur de l'iPhone à la place (`src/ecrans/Horloge.tsx`).
+- L'utilisateur écoute sa musique en continu : l'app n'ouvre aucun son tant que les bips ne sont pas allumés, et ne prend jamais la main sur l'audio.
 - La vibration n'existe pas sur Safari iOS.
 - Sur iPhone, Safari et l'app installée peuvent avoir des données séparées : l'app invite à s'installer avant toute saisie.
 - Modifier le programme n'altère jamais l'historique.
 - Rien n'est automatique dans la progression : l'utilisateur confirme toujours.
+- Charges dégressives par défaut : série lourde d'abord, puis 10 % de moins par série (5 % aux tractions, corps compris) et plus de reps. Réglable par exercice, zéro pour une charge constante.
 - Termes : séance, série, série d'échauffement, reps, charge, lest, « /main » (par haltère), superset, tour, facultatif (F).
 
 ## Brand Commitments
