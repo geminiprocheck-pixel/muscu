@@ -1,7 +1,8 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
-import { Confirmer, Icone, useBase, useReglage } from '../composants'
+import { Confirmer, Icone, Segments, useBase, useReglage } from '../composants'
 import { db, jourLocal } from '../db'
 import { dateLongue } from '../format'
+import type { HorsApp } from '../horsapp'
 import { exporter, historiqueCsv, importer, lireSauvegarde, type Sauvegarde } from '../sauvegarde'
 import { donnerFichier, estInstallee, estIPhone } from '../telephone'
 
@@ -92,7 +93,59 @@ function Sauvegardes() {
   )
 }
 
-export function Aide({ signaler }: { signaler: () => void }) {
+/** Notification ou lecteur : chacun a une limite, dite avant de choisir. */
+function QuandJeQuitte(props: { choix: HorsApp; choisir: (v: HorsApp) => Promise<boolean> }) {
+  const [refus, setRefus] = useState(false)
+  const iPhone = estIPhone()
+  return (
+    <>
+      <h2>Quand tu quittes l’app</h2>
+      <Segments<HorsApp>
+        nom="Quand tu quittes l’app"
+        valeur={props.choix}
+        options={[
+          ['rien', 'Rien'],
+          ['notification', 'Notification'],
+          ['lecteur', 'Lecteur'],
+        ]}
+        choisir={(v) => props.choisir(v).then((ok) => setRefus(!ok))}
+      />
+      {refus && (
+        <p role="status">
+          {iPhone && !estInstallee()
+            ? 'L’iPhone réserve les notifications aux apps installées sur l’écran d’accueil.'
+            : 'Les notifications sont bloquées. Autorise Muscu dans les réglages de notifications du téléphone, puis réessaie.'}
+        </p>
+      )}
+      {props.choix === 'rien' && (
+        <p>Le temps reste juste à ton retour, mais rien ne s’affiche et rien ne sonne pendant que l’app est fermée.</p>
+      )}
+      {props.choix === 'notification' && (
+        <p>
+          En quittant l’app pendant un repos, une notification donne son <b>heure de fin</b> et la série suivante. Elle ne
+          décompte pas, et le plus souvent <b>rien ne sonne à la fin</b> : le téléphone endort l’app. Ta musique continue.
+        </p>
+      )}
+      {props.choix === 'lecteur' && (
+        <p>
+          Le repos s’affiche comme un morceau sur l’écran verrouillé, avec le <b>temps qui défile</b>, et sonne à la fin,
+          même en mode silencieux. En échange, <b>ta musique se met en pause</b> à chaque repos. Essaie-le d’abord avec un repos
+          d’une minute : certaines versions d’iOS coupent le son des apps web en arrière-plan.
+        </p>
+      )}
+    </>
+  )
+}
+
+export function Aide({
+  signaler,
+  horsApp,
+  choisirHorsApp,
+}: {
+  signaler: () => void
+  horsApp: HorsApp
+  choisirHorsApp: (v: HorsApp) => Promise<boolean>
+}) {
   const [clair, setClair] = useState(document.documentElement.dataset.theme === 'clair')
   const [protege, setProtege] = useState<boolean>()
   useEffect(() => {
@@ -138,6 +191,8 @@ export function Aide({ signaler }: { signaler: () => void }) {
           ))}
         </fieldset>
 
+        <QuandJeQuitte choix={horsApp} choisir={choisirHorsApp} />
+
         <Sauvegardes />
 
         <h2>Fin du repos</h2>
@@ -150,13 +205,6 @@ export function Aide({ signaler }: { signaler: () => void }) {
         <button className="secondaire" onClick={signaler}>
           Tester le signal
         </button>
-
-        <h2>Écran verrouillé ou autre app</h2>
-        <p>
-          <b>L’app ne peut pas te prévenir dans ce cas.</b> Le téléphone endort les apps web dès que l’écran est verrouillé
-          ou que tu passes dans une autre app. Le temps affiché reste juste à ton retour, mais rien ne sonne avant. Garde
-          Muscu à l’écran pendant tes repos.
-        </p>
 
         <h2>Écran allumé</h2>
         <p>

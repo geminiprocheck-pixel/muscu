@@ -2,14 +2,17 @@ import { type ReactNode, useState } from 'react'
 import { Confirmer, Icone, Liste, Saisie, Segments, useBase, useReglage } from '../composants'
 import { db, jourLocal } from '../db'
 import { charge, dateCourte, dateLongue, dureeSeance, nombre, resume } from '../format'
+import { Anneau } from '../effets'
 import {
   dansSemaine,
   exercicesFaits,
   lundi,
   type Mesure,
+  paliers,
   type Point,
   pointsDe,
   record,
+  regularite,
   seriesParMuscle,
 } from '../suivi'
 import type { Muscle, Seance, TypeCharge } from '../types'
@@ -24,7 +27,7 @@ interface Props {
   avis: ReactNode
   onglets: ReactNode
 }
-type Onglet = 'semaine' | 'exercices' | 'poids'
+type Onglet = 'semaine' | 'exercices' | 'poids' | 'paliers'
 
 const lire = async () => {
   const [seances, modeles, exercices, poids] = await Promise.all([
@@ -52,7 +55,7 @@ export function Suivi(props: Props) {
     const seance = seances.find((s) => s.id === id)
     if (seance) return <DetailSeance {...props} s={seance} />
   }
-  const onglet: Onglet = page === 'exercices' || page === 'poids' ? page : 'semaine'
+  const onglet: Onglet = page === 'exercices' || page === 'poids' || page === 'paliers' ? page : 'semaine'
   const segments = (
     <>
       <h1 className="titre-page">Suivi</h1>
@@ -63,6 +66,7 @@ export function Suivi(props: Props) {
           ['semaine', 'Semaine'],
           ['exercices', 'Exercices'],
           ['poids', 'Poids'],
+          ['paliers', 'Paliers'],
         ]}
         choisir={(v) => location.replace(v === 'semaine' ? '#/suivi' : `#/suivi/${v}`)}
       />
@@ -76,6 +80,8 @@ export function Suivi(props: Props) {
         {segments}
         {onglet === 'semaine' ? (
           <Semaine seances={seances} auProgramme={donnees.auProgramme} maintenant={props.maintenant} />
+        ) : onglet === 'paliers' ? (
+          <Paliers seances={seances} maintenant={props.maintenant} />
         ) : (
           <Exercices seances={seances} />
         )}
@@ -149,6 +155,40 @@ function Semaine(props: { seances: Seance[]; auProgramme: Set<Muscle>; maintenan
           </dl>
         </>
       )}
+    </>
+  )
+}
+
+// --- Paliers ---
+
+function Paliers({ seances, maintenant }: { seances: Seance[]; maintenant: number }) {
+  const { actuelle, meilleure } = regularite(seances, maintenant)
+  return (
+    <>
+      <p className="serie-semaines">
+        <b>{actuelle}</b>
+        <span>
+          semaine{actuelle > 1 ? 's' : ''} d’affilée
+          {meilleure > actuelle && `, ${meilleure} au mieux`}
+        </span>
+      </p>
+      <ul className="paliers">
+        {paliers(seances, maintenant).map((p) => (
+          <li key={p.nom}>
+            <Anneau part={p.prochain ? p.valeur / p.prochain : 1}>
+              <b>{nombre(p.valeur)}</b>
+            </Anneau>
+            <p>
+              <b>{p.nom}</b>
+              {p.prochain
+                ? `Encore ${nombre(p.prochain - p.valeur)} pour atteindre ${nombre(p.prochain)} ${p.unite}`
+                : 'Tous les paliers sont franchis'}
+              {p.atteint > 0 && <small>Dernier franchi : {nombre(p.atteint)}</small>}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="vide">Une semaine légère compte dans la série. Se reposer fait partie de l’entraînement.</p>
     </>
   )
 }
@@ -284,6 +324,7 @@ function DetailExercice(props: Props & { points: Point[]; nom: string }) {
           </span>
         </p>
         <Courbe
+          key={mesure + filtre}
           points={points.map((x) => ({ x: x.le, y: x[mesure] ?? 0 }))}
           choisi={choisi}
           choisir={setChoix}

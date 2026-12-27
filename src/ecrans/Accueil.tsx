@@ -2,17 +2,18 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { Confirmer, Icone, useBase, useReglage } from '../composants'
 import { db, lireReglage } from '../db'
 import { nombreSeries } from '../edition'
+import { Anneau } from '../effets'
 import { dateCourte, dateLongue, dureeSeance, fourchette, JOURS } from '../format'
 import { demarrer, dureeRestante, joursAvant } from '../seance'
-import { lundi, proposerLegere, semainesDaffilee } from '../suivi'
+import { dansSemaine, lundi, proposerLegere, regularite, semainesDaffilee } from '../suivi'
 import type { Modele, SeanceEnCours } from '../types'
 
 const lire = async () => {
   const [modeles, exercices, passees, premiere, dernierExport] = await Promise.all([
     db.modeles.orderBy('ordre').toArray(),
     db.exercices.toArray(),
-    // Assez pour compter plus de 8 semaines d'affilée.
-    db.seances.orderBy('debut').reverse().limit(80).toArray(),
+    // Un an de séances, pour compter les semaines d'affilée.
+    db.seances.orderBy('debut').reverse().limit(160).toArray(),
     db.seances.orderBy('debut').first(),
     lireReglage('dernierExport', 0),
   ])
@@ -80,6 +81,9 @@ export function Accueil(props: {
   const repondue = reponse?.lundi === cetteSemaine
   const legere = repondue && reponse.oui
   const affilee = semainesDaffilee(donnees.passees, props.maintenant)
+  const faites = dansSemaine(donnees.passees, cetteSemaine).length
+  const prevues = Math.max(1, donnees.modeles.filter((m) => m.jour).length)
+  const { actuelle } = regularite(donnees.passees, props.maintenant)
   const joursSansSauvegarde = donnees.sansSauvegarde ? Math.floor((props.maintenant - donnees.sansSauvegarde) / JOUR) : 0
 
   return (
@@ -125,6 +129,18 @@ export function Accueil(props: {
       ) : (
         <>
           <main className="corps">
+            <a className="rythme" href="#/suivi/paliers">
+              <Anneau part={faites / prevues}>
+                <b>
+                  {faites}/{prevues}
+                </b>
+              </Anneau>
+              <p>
+                <b>{faites >= prevues ? 'Semaine complète' : 'Cette semaine'}</b>
+                {actuelle > 1 ? `${actuelle} semaines d’affilée` : 'Voir mes paliers'}
+              </p>
+              <Icone nom="suite" />
+            </a>
             <h1>
               {!proposee.jour
                 ? 'Choisis ta séance'

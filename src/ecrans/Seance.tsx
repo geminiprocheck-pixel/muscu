@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { chauffeInadaptee } from '../calculs'
 import { Confirmer, Feuille, Icone, Saisie, SaisieNote, Segments, useBase } from '../composants'
 import { db } from '../db'
+import { Compte, Eclats, Exploit, Roule } from '../effets'
 import {
   charge,
   chargeCourte,
@@ -41,9 +42,12 @@ import {
   reunir,
   separer,
   supersetOrigine,
+  terminer,
   toutFini,
   valider,
 } from '../seance'
+import { paliersFranchis, type RecordBattu, recordEnDirect, recordsDuJour, tonnage } from '../suivi'
+import { toucher } from '../telephone'
 import type { Bloc, Exercice, ExerciceSeance, Seance, SeanceEnCours, TypeCharge } from '../types'
 import { ChoixExercice } from './ChoixExercice'
 
@@ -77,6 +81,17 @@ const compter = (s: SeanceEnCours) => {
   return { faites: series.filter((x) => x.faite).length, total: series.length }
 }
 
+/** « +22,5 kg », « 1RM estimé +58 kg » ou « 21 reps ». */
+function direRecord(r: RecordBattu, type: TypeCharge): string {
+  if (r.quoi === 'charge') return charge(r.valeur, type)
+  if (type === 'corps') return `${r.valeur} reps`
+  const kg = Math.round(r.valeur * 10) / 10
+  return `1RM estimé ${type === 'lest' && kg > 0 ? '+' : ''}${nombre(kg)} kg${type === 'haltere' ? '/main' : ''}`
+}
+
+/** La case vient d'être validée : elle claque, une seule fois. */
+const vientDetreFaite = (faite: number) => faite > 0 && Date.now() - faite < 900
+
 export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, noter, cloturer, supprimer }: Props) {
   // Série choisie à la main pour la corriger ou la préparer. Sinon, c'est la prochaine.
   const [choix, setChoix] = useState<Cible | null>(null)
@@ -87,6 +102,9 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
     () => toutFini(s) || Date.now() - (derniereValidee(s)?.faite ?? s.debut) > 3 * 3_600_000,
   )
   const dernierAppui = useRef(-Infinity)
+  const [exploit, setExploit] = useState<{ id: number; titre: string; detail: string } | null>(null)
+  /** Compte les validations : chacune relance l'onde de la barre du bas. */
+  const [coups, setCoups] = useState(0)
 
   const noterSeance = (note: string) => agir((x) => ({ ...x, note }))
   if (fin)
@@ -125,6 +143,14 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
   }
   const validerCible = (c: Cible) => {
     setChoix(null)
+    setCoups(coups + 1)
+    toucher()
+    const { exercice, charge: kg, reps } = s.blocs.flatMap((b) => b.exercices).find((x) => x.prevu.id === c.id)!.series[c.serie] ?? {}
+    const r = !c.chauffe && exercice ? recordEnDirect(s, exercice, { charge: kg ?? 0, reps }) : null
+    if (r) {
+      const { nom, type } = s.catalogue[r.exercice]
+      setExploit({ id: Date.now(), titre: 'Nouveau record', detail: `${nom}, ${direRecord(r, type)}` })
+    }
     agir((x) => {
       const n = valider(x, c, Date.now())
       return sansRepos ? { ...n, repos: null } : n
@@ -135,6 +161,8 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
   return (
     <div className="ecran seance">
       <Entete s={s} maintenant={maintenant} ouvrirPlan={() => setOuvert('plan')} agir={agir} />
+      <Avancement s={s} />
+      {exploit && <Exploit key={exploit.id} {...exploit} fermer={() => setExploit(null)} />}
       {avis}
 
       <main className="corps" key={bloc.id}>
@@ -170,6 +198,7 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
       <ZoneRepos s={s} bloc={bloc} maintenant={maintenant} agir={agir} />
 
       <footer className="dock">
+        {coups > 0 && <span key={coups} className="onde" aria-hidden="true" onAnimationEnd={() => setCoups(0)} />}
         {!cible || !e ? (
           <button
             className="principal"
@@ -336,6 +365,24 @@ function Entete({ s, maintenant, ouvrirPlan, agir }: Pick<Props, 'agir' | 'maint
   )
 }
 
+/** Une portion par bloc, qui se remplit série après série. */
+function Avancement({ s }: { s: SeanceEnCours }) {
+  return (
+    <div className="avancement" aria-hidden="true">
+      {s.blocs.map((b) => {
+        const series = b.exercices.filter(visible).flatMap((e) => e.series)
+        if (!series.length) return null
+        const part = series.filter((x) => x.faite).length / series.length
+        return (
+          <span key={b.id} className={part >= 1 ? 'plein' : b.id === s.bloc ? 'ici' : ''} style={{ flexGrow: series.length }}>
+            <i style={{ transform: `scaleX(${part})` }} />
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 function Precedente({ s, cible, corriger }: { s: SeanceEnCours; cible: Cible; corriger: () => void }) {
   const serie = s.blocs.flatMap((b) => b.exercices).find((e) => e.prevu.id === cible.id)!.series[cible.serie]
   const { nom, type } = s.catalogue[serie.exercice]
@@ -479,7 +526,7 @@ function Fiche(props: {
           return (
             <button
               key={i}
-              className={`${etat(c, x.faite > 0)}${x.note ? ' notee' : ''}`}
+              className={`${etat(c, x.faite > 0)}${x.note ? ' notee' : ''}${vientDetreFaite(x.faite) ? ' claque' : ''}`}
               onClick={() => props.choisir(c)}
               aria-label={`Série ${i + 1} : ${charge(x.charge, type)} × ${x.reps}${x.faite ? ', faite' : ''}`}
             >
@@ -534,10 +581,10 @@ function ZoneRepos({ s, bloc, maintenant, agir }: Pick<Props, 'agir' | 'maintena
   const changer = (secondes: number) => () =>
     agir((x) => (x.repos ? { ...x, repos: ajouter(x.repos, secondes, Date.now()) } : x))
   return (
-    <div className={fini ? 'repos fini' : r.pause === null ? 'repos' : 'repos pause'}>
+    <div className={fini ? 'repos fini' : r.pause !== null ? 'repos pause' : reste <= 10 ? 'repos bientot' : 'repos'}>
       {(fini || r.pause !== null) && <p>{fini ? 'Repos terminé depuis' : 'Repos en pause'}</p>}
       <div className="chiffres" role="timer">
-        <span>{mmss(Math.abs(reste))}</span>
+        <span key={!fini && reste <= 3 ? reste : 0}>{mmss(Math.abs(reste))}</span>
       </div>
       {!fini && r.duree && (
         <div className="avancee" aria-hidden="true">
@@ -566,7 +613,10 @@ function ValeurCharge({ kg, type }: { kg: number | null; type: TypeCharge }) {
   if (!kg && (type === 'lest' || type === 'corps')) return <strong className="mots">Poids du corps</strong>
   return (
     <>
-      <strong>{chargeCourte(kg, type)}</strong> {type === 'haltere' ? 'kg/main' : 'kg'}
+      <strong>
+        <Roule valeur={kg}>{chargeCourte(kg, type)}</Roule>
+      </strong>{' '}
+      {type === 'haltere' ? 'kg/main' : 'kg'}
     </>
   )
 }
@@ -595,16 +645,24 @@ function Reglages(props: {
   const { cible, agir } = props
   const serie = props.e.series[cible.serie]
   const { type, palier } = props.s.catalogue[serie.exercice]
-  const kg = (sens: number) => () =>
+  const kg = (sens: number) => () => {
+    toucher()
     agir((x) => regler(x, cible, { charge: Math.max(0, (serie.charge ?? 0) + sens * palier) }))
-  const reps = (sens: number) => () => agir((x) => regler(x, cible, { reps: Math.max(1, serie.reps + sens) }))
+  }
+  const reps = (sens: number) => () => {
+    toucher()
+    agir((x) => regler(x, cible, { reps: Math.max(1, serie.reps + sens) }))
+  }
   return (
     <div className="reglages">
       <button className="valeur" onClick={() => props.saisir('charge')} aria-label={`Charge : ${charge(serie.charge, type)}. Saisir au clavier`}>
         <ValeurCharge kg={serie.charge} type={type} />
       </button>
       <button className="valeur" onClick={() => props.saisir('reps')} aria-label={`${serie.reps} reps. Saisir au clavier`}>
-        <strong>{serie.reps}</strong> reps
+        <strong>
+          <Roule valeur={serie.reps}>{serie.reps}</Roule>
+        </strong>{' '}
+        reps
       </button>
       <div className="pas">
         <button onClick={kg(-1)} aria-label={`Enlever ${nombre(palier)} kg`} disabled={!serie.charge}>
@@ -890,10 +948,19 @@ function Fin(props: {
   const [confirmer, setConfirmer] = useState(false)
   const { faites, total } = compter(s)
   const derniere = derniereValidee(s)?.faite ?? props.maintenant
+  const complete = faites === total
+  const passees = useBase(() => db.seances.orderBy('debut').toArray())
+  const records = recordsDuJour(s)
+  const kilos = Math.round(tonnage(s))
+  // Comparée à la dernière séance normale du même jour : une semaine légère fausserait l'écart.
+  const reference = !s.legere && passees?.findLast((x) => x.modele === s.modele && !x.legere)
+  const ecart = reference && complete ? kilos - Math.round(tonnage(reference)) : 0
+  const franchis = passees && faites ? paliersFranchis(passees, terminer(s, props.maintenant), props.maintenant) : []
   return (
     <div className="ecran">
       <main className="corps fin">
-        <h1>{faites === total ? 'Séance terminée' : 'Terminer la séance ?'}</h1>
+        {complete && <Eclats />}
+        <h1>{complete ? 'Séance terminée' : 'Terminer la séance ?'}</h1>
         <p>
           {s.nom}, {dateCourte(s.debut)}
         </p>
@@ -905,10 +972,43 @@ function Fin(props: {
           <div>
             <dt>Séries faites</dt>
             <dd>
-              {faites} sur {total}
+              <Compte valeur={faites} dire={(n) => `${Math.round(n)}`} /> sur {total}
             </dd>
           </div>
+          {kilos > 0 && (
+            <div>
+              <dt>
+                Poids soulevé
+                {ecart > 0 && <small>{nombre(ecart)} kg de plus que la dernière fois</small>}
+              </dt>
+              <dd>
+                <Compte valeur={kilos} dire={(n) => nombre(Math.round(n))} /> kg
+              </dd>
+            </div>
+          )}
         </dl>
+        {(records.length > 0 || franchis.length > 0) && (
+          <ul className="gains">
+            {records.map((r) => (
+              <li key={r.exercice}>
+                <Icone nom="trophee" />
+                <p>
+                  <b>{s.catalogue[r.exercice].nom}</b>
+                  Record : {direRecord(r, s.catalogue[r.exercice].type)}
+                </p>
+              </li>
+            ))}
+            {franchis.map((p) => (
+              <li key={p.nom}>
+                <Icone nom="palier" />
+                <p>
+                  <b>Palier franchi</b>
+                  {p.nom} : {nombre(p.atteint)} {p.unite}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
         {faites < total && faites > 0 && <p>Les séries non faites ne seront pas comptées.</p>}
         {!faites && <p>Aucune série n’est validée : il n’y a rien à enregistrer.</p>}
         <label className="zone-note">

@@ -2,17 +2,17 @@
 name: Muscu
 description: Suivi de séance lisible d'un coup d'œil, à une main
 colors:
-  fond: "#0c0c0d"
-  plan: "#161618"
-  touche: "#29292c"
-  trait: "#29292c"
-  bord: "#77777d"
+  fond: "#1f2024"
+  plan: "#2a2c31"
+  touche: "#3b3d44"
+  trait: "#3b3d44"
+  bord: "#8d9099"
   texte: "#f4f3f0"
-  texte-2: "#a6a6ab"
+  texte-2: "#b6b8c0"
   action: "#f4f3f0"
   temps: "#ff5b2e"
-  fait: "#43231a"
-  donnee: "#b4b4b9"
+  fait: "#5c3022"
+  donnee: "#b6b8c0"
   alerte: "#f0c04a"
   danger: "#ff8f87"
 typography:
@@ -66,7 +66,7 @@ Geist, embarquée (`src/polices`), pour un rendu identique sur tous les téléph
 
 ## Elevation & Depth
 
-Aucune ombre, aucun dégradé. La profondeur vient de trois gris : `fond`, `plan` (barre du bas, panneaux, séance choisie), `touche` (commandes).
+Aucun dégradé ni ombre portée, juste un filet clair en haut des surfaces. La profondeur vient de trois gris : `fond`, `plan` (barre du bas, panneaux, séance choisie), `touche` (commandes).
 
 ## Components
 
@@ -82,4 +82,5 @@ Aucune ombre, aucun dégradé. La profondeur vient de trois gris : `fond`, `plan
 
 - Pas de cartes, pas de messages de motivation, pas d'icône sans nom accessible.
 - Un seul bouton ivoire par écran. Pendant le repos, « Passer le repos » reste secondaire.
-- Les animations durent moins de 200 ms et signalent un changement. Seul le flash fait exception.
+- Une animation répond à un geste ou à un progrès réel : valider, régler, avancer, battre un record. Jamais en boucle, jamais bloquante, uniquement `transform` et `opacity` (`src/effets.tsx`). Tout s’éteint si le téléphone réduit les animations.
+- Récompenser ce qui est fait, sans jamais reprocher un repos : pas de compteur qui menace, pas de notification pour faire revenir. La seule notification est celle du minuteur, si elle est demandée.

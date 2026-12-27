@@ -14,7 +14,7 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icone.svg', 'icone-180.png'],
       // Sans enregistrement automatique, le plugin ne règle plus ces deux options lui-même.
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'], skipWaiting: true, clientsClaim: true },
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'], skipWaiting: true, clientsClaim: true, importScripts: ['notification.js'] },
       manifest: {
         name: 'Muscu',
         short_name: 'Muscu',
@@ -24,8 +24,8 @@ export default defineConfig({
         scope: './',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#0c0c0d',
-        theme_color: '#0c0c0d',
+        background_color: '#1f2024',
+        theme_color: '#1f2024',
         icons: [
           { src: 'icone-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icone-512.png', sizes: '512x512', type: 'image/png' },

@@ -1,6 +1,7 @@
 import { echauffement, protocoleAlternative } from './calculs'
 import { lancer } from './repos'
-import type { Bloc, Derniere, Exercice, ExerciceSeance, Modele, Prevu, Seance, SeanceEnCours, Serie } from './types'
+import { meilleurDe } from './suivi'
+import type { Bloc, Derniere, Exercice, ExerciceSeance, Meilleur, Modele, Prevu, Seance, SeanceEnCours, Serie } from './types'
 
 /** Désigne une série : `id` est l'emplacement du programme (« lundi-6a »). */
 export interface Cible {
@@ -81,11 +82,14 @@ export function demarrer(
       exercices: b.exercices.map((prevu) => {
         const dernieres: Record<string, Derniere> = {}
         const rappels: Record<string, number> = {}
+        const meilleurs: Record<string, Meilleur> = {}
         for (const id of [prevu.exercice, ...prevu.alternatives.map((a) => a.exercice)]) {
           const d = derniereFois(historique, prevu.id, id)
           if (d) dernieres[id] = d
           const douleur = douleurRecente(historique, id)
           if (douleur) rappels[id] = douleur
+          const m = meilleurDe(historique, id)
+          if (m) meilleurs[id] = m
         }
         const vide: ExerciceSeance = {
           prevu,
@@ -96,6 +100,7 @@ export function demarrer(
           series: [],
           retire: false,
           rappels,
+          meilleurs,
         }
         return choisir(vide, prevu.exercice, { catalogue, legere })
       }),
@@ -284,10 +289,12 @@ export const remplacer = (s: SeanceEnCours, id: string, exercice: string) =>
 export function remplacerPar(s: SeanceEnCours, id: string, exercice: Exercice, historique: Seance[]): SeanceEnCours {
   const derniere = derniereFois(historique, id, exercice.id)
   const douleur = douleurRecente(historique, exercice.id)
+  const m = meilleurDe(historique, exercice.id)
   const n = majExercice({ ...s, catalogue: { ...s.catalogue, [exercice.id]: exercice } }, id, (e) => ({
     ...e,
     dernieres: derniere ? { ...e.dernieres, [exercice.id]: derniere } : e.dernieres,
     rappels: douleur ? { ...e.rappels, [exercice.id]: douleur } : e.rappels,
+    meilleurs: m ? { ...e.meilleurs, [exercice.id]: m } : e.meilleurs,
   }))
   return remplacer(n, id, exercice.id)
 }

@@ -11,25 +11,25 @@
  */
 :root {
   color-scheme: dark;
-  --fond: #0c0c0d;
-  --plan: #161618;
-  --touche: #29292c;
-  --touche-fond: #1d1d20;
-  --appui: #3a3a3e;
-  --trait: #29292c;
-  --bord: #77777d;
+  --fond: #1f2024;
+  --plan: #2a2c31;
+  --touche: #3b3d44;
+  --touche-fond: #32343a;
+  --appui: #4b4e56;
+  --trait: #3b3d44;
+  --bord: #8d9099;
   --texte: #f4f3f0;
-  --texte-2: #a6a6ab;
+  --texte-2: #b6b8c0;
   --action: #f4f3f0;
   --encre: #0c0c0d;
   --temps: #ff5b2e;
   --sur-temps: #0c0c0d;
-  --fait: #43231a;
+  --fait: #5c3022;
   --sur-fait: #ffd9cd;
-  --donnee: #b4b4b9;
+  --donnee: #b6b8c0;
   --alerte: #f0c04a;
   --danger: #ff8f87;
-  --voile: rgb(0 0 0 / 0.66);
+  --voile: rgb(12 13 15 / 0.7);
 }
 [data-theme='clair'] {
   color-scheme: light;
@@ -82,7 +82,7 @@ body::before {
   z-index: 1;
   inset: 0 0 auto;
   height: env(safe-area-inset-top);
-  background: #0c0c0d;
+  background: #1f2024;
 }
 h1,
 h2,
@@ -153,6 +153,9 @@ a.carre {
   font: inherit;
   font-weight: 600;
   text-decoration: none;
+  transition:
+    transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3),
+    background-color 0.15s;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -160,6 +163,10 @@ a.carre {
 }
 button:active {
   background: var(--appui);
+  transform: scale(0.96);
+}
+a.principal:active {
+  transform: scale(0.97);
 }
 button:disabled {
   opacity: 0.45;
@@ -249,7 +256,7 @@ a.carre {
 .corps {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding: 8px 20px 20px;
 }
 .dock {
@@ -678,7 +685,13 @@ a.carre {
     height: 56px;
   }
   .repos:has(.chiffres) {
-    min-height: 138px;
+    min-height: 122px;
+  }
+  .repos:has(p + .chiffres) {
+    min-height: 142px;
+  }
+  .avancement {
+    padding-bottom: 4px;
   }
 }
 
@@ -1695,7 +1708,435 @@ textarea::placeholder {
   }
 }
 
+/* --- Effets --- */
+
+/* Tout tient dans transform et opacity : fluide même sur un téléphone chaud, et rien ne retarde un appui. */
+:is(.seances .active, .proposition, .encart, .rythme, .dock:not(:has(+ .onglets)), .feuille) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+}
+.ecran:not(.seance) .corps > * {
+  animation: surgir 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.ecran:not(.seance) .corps > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+.ecran:not(.seance) .corps > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+.ecran:not(.seance) .corps > :nth-child(n + 4) {
+  animation-delay: 0.12s;
+}
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.seances ol {
+  animation: surgir 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.onglets nav a[aria-current] .icone {
+  animation: rebond 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+@keyframes rebond {
+  from {
+    transform: scale(0.7);
+  }
+}
+.segments label {
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.roule {
+  display: inline-block;
+}
+.roule.monte {
+  animation: monte 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.roule.baisse {
+  animation: baisse 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes monte {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+}
+@keyframes baisse {
+  from {
+    opacity: 0;
+    transform: translateY(-45%);
+  }
+}
+
+.case.claque {
+  animation: claque 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.case.claque .icone path {
+  stroke-dasharray: 24;
+  animation: tracer-coche 0.35s 0.12s ease-out backwards;
+}
+@keyframes claque {
+  0% {
+    transform: scale(0.82);
+    color: var(--sur-temps);
+    background: var(--temps);
+  }
+  45% {
+    transform: scale(1.1);
+    color: var(--sur-temps);
+    background: var(--temps);
+  }
+  46% {
+    color: var(--sur-fait);
+    background: var(--fait);
+  }
+}
+@keyframes tracer-coche {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+.case.actuelle {
+  animation: designer 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes designer {
+  from {
+    transform: scale(0.92);
+  }
+}
+
+/* L'onde part du bouton et remonte dans la barre à chaque validation. */
+.seance .dock {
+  position: relative;
+  overflow: hidden;
+}
+.seance .dock > :not(.onde) {
+  position: relative;
+}
+.onde {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 160%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--temps);
+  pointer-events: none;
+  translate: -50% 50%;
+  animation: onde 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes onde {
+  from {
+    opacity: 0.55;
+    transform: scale(0.1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.avancement {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 2px 20px 8px;
+}
+.avancement span {
+  flex-basis: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--touche);
+  overflow: hidden;
+}
+.avancement .ici {
+  background: var(--bord);
+}
+.avancement i {
+  display: block;
+  height: 100%;
+  background: var(--temps);
+  transform-origin: left;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.avancement .plein {
+  animation: remplir 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+@keyframes remplir {
+  50% {
+    transform: scaleY(2.4);
+  }
+}
+
+.seance .repos .chiffres {
+  animation: poser 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes poser {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+.bientot .chiffres {
+  color: var(--temps);
+}
+.bientot .chiffres span {
+  display: inline-block;
+  animation: battre 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes battre {
+  from {
+    transform: scale(1.14);
+  }
+}
+
+.exploit {
+  position: fixed;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top) + 14px);
+  left: 16px;
+  right: 16px;
+  max-width: 448px;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  color: var(--sur-temps);
+  background: var(--temps);
+  pointer-events: none;
+  animation: exploit 3.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.exploit > .icone {
+  width: 34px;
+  height: 34px;
+  animation: rebond 0.7s 0.15s cubic-bezier(0.2, 0.9, 0.3, 1.8) backwards;
+}
+.exploit b {
+  display: block;
+  font-size: 1.3125rem;
+  letter-spacing: -0.025em;
+}
+@keyframes exploit {
+  0% {
+    opacity: 0;
+    transform: translateY(-120%) scale(0.9);
+  }
+  14%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-60%) scale(0.96);
+  }
+}
+.eclats {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+.eclats i {
+  position: absolute;
+  width: 14px;
+  height: 4px;
+  margin: -2px 0 0 -7px;
+}
+.eclats i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--temps);
+  animation: eclat 0.95s 0.12s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+}
+.eclats i:nth-child(3n)::after {
+  background: var(--texte);
+}
+@keyframes eclat {
+  0% {
+    opacity: 0;
+    transform: translateX(10px) scaleX(0.4);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(var(--loin)) scaleX(0.7);
+  }
+}
+.fin {
+  position: relative;
+}
+.fin > .eclats {
+  top: 46px;
+  left: 110px;
+}
+.fin small {
+  display: block;
+  color: var(--texte);
+}
+.gains li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--fait);
+  color: var(--sur-fait);
+  animation: surgir 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.gains li + li {
+  margin-top: 8px;
+}
+.gains li:nth-child(1) {
+  animation-delay: 0.5s;
+}
+.gains li:nth-child(2) {
+  animation-delay: 0.62s;
+}
+.gains li:nth-child(n + 3) {
+  animation-delay: 0.74s;
+}
+.gains b {
+  display: block;
+}
+
+.anneau {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+}
+.anneau svg {
+  position: absolute;
+  inset: 0;
+  rotate: -90deg;
+}
+.anneau circle {
+  fill: none;
+  stroke: var(--touche);
+  stroke-width: 6;
+}
+.anneau .part {
+  stroke: var(--temps);
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  animation: tracer 0.9s 0.15s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+/* À zéro, un bout arrondi laisserait un point. */
+.anneau .part[style*='offset: 1;'] {
+  stroke-linecap: butt;
+}
+.anneau b {
+  font-size: 1rem;
+  letter-spacing: -0.03em;
+}
+.anneau.plein {
+  animation: rebond 0.6s 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.8);
+}
+@keyframes tracer {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.rythme {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 -6px 18px;
+  padding: 12px 16px 12px 14px;
+  border-radius: 26px;
+  background: var(--plan);
+  text-decoration: none;
+}
+.rythme p {
+  flex: 1;
+  color: var(--texte-2);
+}
+.rythme p b {
+  display: block;
+  color: var(--texte);
+  font-size: 1.1875rem;
+  letter-spacing: -0.015em;
+}
+.rythme > .icone {
+  color: var(--texte-2);
+}
+.serie-semaines {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 22px 0 14px;
+  color: var(--texte-2);
+}
+.serie-semaines b {
+  color: var(--texte);
+  font-size: 4rem;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+.paliers li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--trait);
+}
+.paliers p {
+  color: var(--texte-2);
+}
+.paliers p b {
+  display: block;
+  color: var(--texte);
+  font-size: 1.1875rem;
+  letter-spacing: -0.015em;
+}
+.paliers small {
+  display: block;
+}
+
+.courbe .trace {
+  stroke-dasharray: 1;
+  animation: tracer 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.courbe .point {
+  animation: apparaitre 0.3s 0.5s backwards;
+}
+@keyframes apparaitre {
+  from {
+    opacity: 0;
+  }
+}
+.barres i,
+.jauge i {
+  transform-origin: left;
+  animation: pousser 0.7s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes pousser {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  :is(.corps > *, .case, .case *, .roule, .chiffres, .chiffres *, .onglets *, .seances ol, .gains li, .anneau, .anneau *, .avancement *, .barres i, .jauge i, .courbe *) {
+    animation: none !important;
+    transition: none !important;
+  }
+  .onde,
+  .eclats {
+    display: none;
+  }
   .seance .corps,
   .feuille {
     animation: none;

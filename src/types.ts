@@ -108,6 +108,12 @@ export interface Derniere {
   series: ChargeReps[]
 }
 
+export interface Meilleur {
+  charge: number
+  /** 1RM estimé. Au poids du corps : reps faites à la charge la plus lourde. */
+  score: number
+}
+
 export interface ExerciceSeance {
   /** Copie du programme au moment de la séance. */
   prevu: Prevu
@@ -122,6 +128,8 @@ export interface ExerciceSeance {
   retire: boolean
   /** Exercices où une douleur a été signalée la dernière fois, avec la date. */
   rappels?: Record<string, number>
+  /** Meilleures valeurs avant cette séance, par exercice, pour reconnaître un record en direct. */
+  meilleurs?: Record<string, Meilleur>
   /** Charge supérieure proposée, tant que je n'ai pas répondu. */
   proposition?: number
 }

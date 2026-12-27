@@ -81,7 +81,7 @@ export function Courbe(props: {
         </text>
       )}
       <line className="viseur" x1={px(c.x)} x2={px(c.x)} y1={HAUT} y2={BAS} />
-      <polyline className="trace" points={points.map((p) => `${px(p.x)},${py(p.y)}`).join(' ')} />
+      <polyline className="trace" pathLength={1} points={points.map((p) => `${px(p.x)},${py(p.y)}`).join(' ')} />
       {/* Au-delà de 30 séances, les points se toucheraient : la ligne suffit. */}
       {points.map(
         (p, i) =>

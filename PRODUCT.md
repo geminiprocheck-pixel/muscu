@@ -34,7 +34,7 @@ Application personnelle : pas de compte, pas de serveur, pas de publicité, pas 
 
 - Interface entièrement en français, charges en kg.
 - Les minuteurs se calculent à partir d'une heure de fin enregistrée, jamais en comptant des ticks.
-- Une PWA sans serveur ne peut pas sonner de façon fiable écran verrouillé : l'aide le dit clairement.
+- Une PWA sans serveur ne peut pas sonner de façon fiable écran verrouillé : l'aide le dit clairement, y compris pour la notification et le lecteur (`src/horsapp.ts`).
 - La vibration n'existe pas sur Safari iOS.
 - Sur iPhone, Safari et l'app installée peuvent avoir des données séparées : l'app invite à s'installer avant toute saisie.
 - Modifier le programme n'altère jamais l'historique.

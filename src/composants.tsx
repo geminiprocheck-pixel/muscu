@@ -16,6 +16,8 @@ const TRACES = {
   reglages: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.5v5M9 13.5v5',
   partager: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
   echange: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7',
+  trophee: 'M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.5 4.5 3.7 4.8M16 6h3.5c0 3-1.5 4.5-3.7 4.8M12 14v4M8.5 20h7',
+  palier: 'M4 20h4.5v-5H13v-5h4.5V5H21',
   haltere: 'M4 9.5v5M7.5 7v10M16.5 7v10M20 9.5v5M7.5 12h9',
   chrono: 'M12 9v4.5l3 1.8M9.5 3h5M12 5.5a8 8 0 1 0 .01 0z',
   calendrier: 'M5 6h14v14H5zM5 10.5h14M9 3.5V7M15 3.5V7',

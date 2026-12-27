@@ -9,8 +9,18 @@ import { Programme } from './ecrans/Programme'
 import { EcranSeance } from './ecrans/Seance'
 import { Suivi } from './ecrans/Suivi'
 import { charge, mmss } from './format'
-import { calage, etat } from './minuteurs'
-import { resteMs } from './repos'
+import {
+  type Contenu,
+  demanderNotifications,
+  heure,
+  type HorsApp,
+  notificationsPossibles,
+  notifier,
+  useLecteur,
+  useNotification,
+} from './horsapp'
+import { basculerMinuteur, calage, dureeTotale, etat, PREPARATION } from './minuteurs'
+import { basculerPause, resteMs } from './repos'
 import { blocAffiche, etape } from './seance'
 import {
   bip,
@@ -22,7 +32,7 @@ import {
   useMaintenant,
   useNouvelleVersion,
 } from './telephone'
-import type { Minuteur, Modele, SeanceEnCours } from './types'
+import type { Minuteur, Modele, Repos, SeanceEnCours } from './types'
 
 function useRoute() {
   const [route, setRoute] = useState(location.hash)
@@ -42,6 +52,16 @@ function aFaireMaintenant(s: SeanceEnCours | null | undefined) {
   const serie = c.chauffe ? e.chauffe[c.serie] : e.series[c.serie]
   const { nom, type } = s.catalogue[e.exercice]
   return { nom, serie: `${charge(serie.charge, type)} × ${serie.reps}` }
+}
+
+/** Ce qui s'affiche hors de l'app pour le minuteur libre. */
+function resumeLibre(m: Minuteur, maintenant: number): Contenu {
+  const e = etat(m, maintenant)
+  const nom = resumeMinuteur(m, { ...e, phase: e.phase === 'preparation' ? 'travail' : e.phase }).split(',')[0]
+  if (m.pause !== null) return { titre: `${nom} en pause`, detail: mmss(Math.abs(secondesAffichees(m, e))) }
+  if (m.reglage.type === 'chrono') return { titre: 'Chronomètre en cours', detail: `Lancé à ${heure(m.debut)}` }
+  const fin = m.debut + m.ajout + (m.reglage.type === 'repos' ? 0 : PREPARATION) + dureeTotale(m.reglage) * 1000
+  return { titre: `${m.reglage.type === 'intervalles' ? 'Intervalles' : nom} jusqu’à ${heure(fin)}`, detail: '' }
 }
 
 /** Bips des 3 dernières secondes, puis `changer` quand la phase change. Muet à l'ouverture de l'app et en pause. */
@@ -87,6 +107,49 @@ export function App() {
 
   const nouvelleVersion = useNouvelleVersion()
 
+  // Hors de l'app : le repos de la séance d'abord, sinon le minuteur de l'onglet dédié.
+  const [horsApp, setHorsApp] = useReglage<HorsApp | null>('horsApp', null)
+  const reposSeance = repos && resteMs(repos, maintenant) > 0 ? repos : null
+  const suite = aFaireMaintenant(seance)
+  const detailRepos = suite ? `Ensuite : ${suite.nom}, ${suite.serie}` : ''
+  const libreActif = minuteur && libre && libre.phase !== 'fini' ? minuteur : null
+  useNotification(
+    horsApp === 'notification',
+    reposSeance
+      ? {
+          titre:
+            reposSeance.pause === null
+              ? `Repos jusqu’à ${heure(reposSeance.fin)}`
+              : `Repos en pause, reste ${mmss(Math.ceil(reposSeance.pause / 1000))}`,
+          detail: detailRepos,
+        }
+      : libreActif && resumeLibre(libreActif, maintenantMinuteur),
+  )
+  // Le lecteur suit aussi un repos lancé depuis l'onglet Minuteurs.
+  const reposLibre: Repos | null =
+    minuteur?.reglage.type === 'repos' && libre
+      ? {
+          fin: minuteur.debut + minuteur.ajout + minuteur.reglage.duree * 1000,
+          pause: minuteur.pause === null ? null : libre.ms,
+        }
+      : null
+  // Sans repos en cours, le dernier fini reste transmis : sa sonnerie est à la fin du morceau.
+  const dernierRepos = !repos || (reposLibre && reposLibre.fin > repos.fin) ? reposLibre : repos
+  useLecteur(horsApp === 'lecteur', reposSeance ?? (libreActif && reposLibre) ?? dernierRepos, { titre: 'Repos', detail: reposSeance ? detailRepos : 'Muscu' }, () =>
+    reposSeance
+      ? setSeance((s) => s && s.repos && { ...s, repos: basculerPause(s.repos, Date.now()) })
+      : libreActif && setMinuteur(basculerMinuteur(libreActif, Date.now())),
+  )
+  const choisirHorsApp = async (v: HorsApp) => {
+    if (v === 'notification' && !(await demanderNotifications())) return false
+    setHorsApp(v)
+    return true
+  }
+  /** L'app n'est plus à l'écran mais tourne encore, ce que certains téléphones permettent un moment. */
+  const prevenir = (titre: string, detail: string) => {
+    if (horsApp === 'notification' && document.hidden) notifier({ titre, detail }, true)
+  }
+
   useEffect(() => {
     // Avant toute saisie. Dans un navigateur, on attend la première séance : certains posent la question.
     if (estInstallee()) navigator.storage?.persist?.().catch(() => {})
@@ -123,7 +186,8 @@ export function App() {
   useSignaux(repos && (reste > 0 ? 'repos' : 'fini'), reste, (_, apres) => {
     if (apres !== 'fini') return
     sonnerFin()
-    signaler('', 'Repos terminé', aFaireMaintenant(seance) ?? undefined)
+    signaler('', 'Repos terminé', suite ?? undefined)
+    prevenir('Repos terminé', suite ? `${suite.nom}, ${suite.serie}` : '')
   })
 
   // Minuteur de l'onglet dédié : chaque changement de phase se signale, et la fin plus fort.
@@ -133,6 +197,7 @@ export function App() {
     (avant) => {
       if (!minuteur || !libre || avant.startsWith('fini') || libre.phase === 'preparation') return
       const [titre, detail] = annonce(minuteur, libre)
+      if (libre.phase === 'fini') prevenir(titre, detail)
       if (libre.phase === 'fini') sonnerFin()
       else sonnerPhase(libre.phase === 'travail')
       signaler(libre.phase === 'fini' ? '' : libre.phase === 'repos' ? 'bref calme' : 'bref', titre, {
@@ -159,7 +224,7 @@ export function App() {
         </footer>
       </div>
     )
-  if (seance === undefined || minuteur === undefined) return null
+  if (seance === undefined || minuteur === undefined || horsApp === undefined) return null
 
   if (inviter && !seance)
     return (
@@ -264,6 +329,8 @@ export function App() {
     <>
       {route === '#/aide' ? (
         <Aide
+          horsApp={horsApp ?? 'rien'}
+          choisirHorsApp={choisirHorsApp}
           signaler={() => {
             sonnerFin()
             signaler('', 'Repos terminé')
@@ -324,6 +391,16 @@ export function App() {
                 <div className="avis calme">
                   <p>Une nouvelle version est prête.</p>
                   <button onClick={() => location.reload()}>Mettre à jour</button>
+                </div>
+              )}
+              {!nouvelleVersion && horsApp === null && notificationsPossibles() && estInstallee() && (
+                <div className="avis calme">
+                  <p>
+                    Voir ton repos quand tu quittes l’app ? <a href="#/aide">Choisir</a>
+                  </p>
+                  <button className="carre" onClick={() => setHorsApp('rien')} aria-label="Masquer ce message">
+                    <Icone nom="croix" />
+                  </button>
                 </div>
               )}
             </>

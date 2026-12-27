@@ -1,7 +1,7 @@
 import type { Minuteur, Reglage } from './types'
 
 /** Le temps de poser le téléphone et de se placer, avant l'EMOM, les intervalles et l'AMRAP. */
-const PREPARATION = 10_000
+export const PREPARATION = 10_000
 
 export interface Etat {
   phase: 'preparation' | 'travail' | 'repos' | 'fini'

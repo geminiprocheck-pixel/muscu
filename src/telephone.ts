@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { lecteurJoue } from './horsapp'
 
 // --- Son et vibration ---
 
@@ -17,7 +18,7 @@ export function debloquerSon() {
 
 function note(frequence: number, duree: number, dans = 0) {
   // Sans ce test, un bip resté bloqué partirait au prochain appui, bien après le repos.
-  if (audio?.state !== 'running') return
+  if (audio?.state !== 'running' || lecteurJoue()) return
   const debut = audio.currentTime + dans
   const oscillateur = audio.createOscillator()
   const volume = audio.createGain()
@@ -41,6 +42,23 @@ export function sonnerFin() {
   note(1175, 0.18)
   note(1568, 0.6, 0.22)
   navigator.vibrate?.([400, 150, 400, 150, 800])
+}
+
+let interrupteur: HTMLLabelElement | undefined
+
+/**
+ * Petite secousse sous le doigt. Safari n'a pas de vibration, mais certains iPhone en font une quand un
+ * interrupteur natif bascule : on en bascule un, invisible. Sans effet ailleurs.
+ */
+export function toucher() {
+  if (navigator.vibrate) return void navigator.vibrate(12)
+  if (!interrupteur) {
+    interrupteur = document.createElement('label')
+    interrupteur.style.display = 'none'
+    interrupteur.innerHTML = '<input type="checkbox" switch>'
+    document.body.append(interrupteur)
+  }
+  interrupteur.click()
 }
 
 // --- Écran allumé ---
