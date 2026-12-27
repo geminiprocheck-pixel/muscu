@@ -170,6 +170,10 @@ export const commence = (e: ExerciceSeance) => e.series.some((s) => s.faite)
 export const blocFini = (b: BlocSeance) => !b.exercices.some(aFaire)
 export const blocAffiche = (s: SeanceEnCours) => s.blocs.find((b) => b.id === s.bloc)!
 
+/** La prochaine série d'un seul exercice, pour commencer un superset par celui qu'on veut. */
+export const etapeDe = (b: BlocSeance, id: string) =>
+  etape({ ...b, exercices: b.exercices.filter((e) => e.prevu.id === id) })
+
 /** La prochaine série du bloc : l'échauffement d'abord, puis A1, B1, A2, B2… */
 export function etape(b: BlocSeance): Cible | null {
   const actifs = b.exercices.filter(aFaire)
@@ -209,7 +213,7 @@ function majExercice(s: SeanceEnCours, id: string, f: (e: ExerciceSeance) => Exe
   }
 }
 
-const blocDe = (s: SeanceEnCours, id: string) => s.blocs.find((b) => b.exercices.some((e) => e.prevu.id === id))!
+export const blocDe = (s: SeanceEnCours, id: string) => s.blocs.find((b) => b.exercices.some((e) => e.prevu.id === id))!
 
 const marquer = (s: SeanceEnCours, c: Cible, heure: number) =>
   majExercice(s, c.id, (e) =>
@@ -275,6 +279,54 @@ export function regler(s: SeanceEnCours, c: Cible, valeurs: { charge?: number; r
 /** Machine prise : passe à une alternative, ou revient à l'exercice prévu. */
 export const remplacer = (s: SeanceEnCours, id: string, exercice: string) =>
   majExercice(s, id, (e) => choisir(e, exercice, s))
+
+/** Machine prise : n'importe quel exercice du catalogue, même absent des alternatives prévues. */
+export function remplacerPar(s: SeanceEnCours, id: string, exercice: Exercice, historique: Seance[]): SeanceEnCours {
+  const derniere = derniereFois(historique, id, exercice.id)
+  const douleur = douleurRecente(historique, exercice.id)
+  const n = majExercice({ ...s, catalogue: { ...s.catalogue, [exercice.id]: exercice } }, id, (e) => ({
+    ...e,
+    dernieres: derniere ? { ...e.dernieres, [exercice.id]: derniere } : e.dernieres,
+    rappels: douleur ? { ...e.rappels, [exercice.id]: douleur } : e.rappels,
+  }))
+  return remplacer(n, id, exercice.id)
+}
+
+/** Machine prise dans un superset : cet exercice passe après, l'autre continue seul avec son repos. */
+export function separer(s: SeanceEnCours, id: string, maintenant: number): SeanceEnCours {
+  const bloc = blocDe(s, id)
+  const seul: BlocSeance = {
+    id: `${bloc.id}+${id}`,
+    repos: bloc.repos,
+    exercices: bloc.exercices.filter((e) => e.prevu.id === id),
+    separeDe: { bloc: bloc.id, rang: bloc.exercices.findIndex((e) => e.prevu.id === id) },
+  }
+  const reste = { ...bloc, exercices: bloc.exercices.filter((e) => e.prevu.id !== id) }
+  const blocs = s.blocs.toSpliced(s.blocs.indexOf(bloc), 1, reste, seul)
+  // L'autre exercice vient peut-être de finir sa série en attendant celui-ci : son repos court depuis ce moment.
+  const derniere = derniereValidee(s)
+  const fin = (derniere?.faite ?? 0) + bloc.repos * 1000
+  const attendu = reste.exercices.some((e) => e.prevu.id === derniere?.id) && !blocFini(reste) && fin > maintenant
+  const n = { ...s, blocs, repos: s.repos ?? (attendu ? { fin, duree: bloc.repos * 1000, pause: null } : null) }
+  return { ...n, bloc: prochainBloc(n, bloc.id) ?? bloc.id }
+}
+
+/** Le superset d'origine, s'il reste des séries à y faire. */
+export const supersetOrigine = (s: SeanceEnCours, id: string) =>
+  s.blocs.find((b) => b.id === blocDe(s, id).separeDe?.bloc && !blocFini(b))
+
+/** La machine s'est libérée : l'exercice retrouve son superset. */
+export function reunir(s: SeanceEnCours, id: string): SeanceEnCours {
+  const seul = blocDe(s, id)
+  const origine = supersetOrigine(s, id)
+  if (!origine) return s
+  const exercices = origine.exercices.toSpliced(seul.separeDe!.rang, 0, ...seul.exercices)
+  return {
+    ...s,
+    blocs: s.blocs.filter((b) => b !== seul).map((b) => (b === origine ? { ...b, exercices } : b)),
+    bloc: origine.id,
+  }
+}
 
 /** Répond à la proposition. Accepter met la nouvelle charge partout et repart du bas de la fourchette. */
 export const repondreProgression = (s: SeanceEnCours, id: string, oui: boolean) =>

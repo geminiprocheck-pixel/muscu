@@ -59,4 +59,4 @@ L'app le rappelle après 30 jours sans sauvegarde. Supprimer l'app efface les do
 
 Chaque séance garde une copie du programme et des exercices du jour : modifier le programme ne change jamais l'historique.
 
-Police : Encode Sans, licence SIL OFL (`src/polices`).
+Police : Geist, licence SIL OFL (`src/polices`).

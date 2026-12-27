@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { Confirmer, Icone, useBase, useReglage } from '../composants'
 import { db, lireReglage } from '../db'
+import { nombreSeries } from '../edition'
 import { dateCourte, dateLongue, dureeSeance, fourchette, JOURS } from '../format'
 import { demarrer, dureeRestante, joursAvant } from '../seance'
 import { lundi, proposerLegere, semainesDaffilee } from '../suivi'
@@ -69,7 +70,9 @@ export function Accueil(props: {
       </div>
     )
 
-  const proposee = donnees.modeles.toSorted((a, b) => attentes.get(a.id)! - attentes.get(b.id)!)[0]
+  // La séance du jour en tête, puis les suivantes dans l'ordre où elles arrivent.
+  const modeles = donnees.modeles.toSorted((a, b) => attentes.get(a.id)! - attentes.get(b.id)!)
+  const proposee = modeles[0]
   const choisie = donnees.modeles.find((m) => m.id === choix) ?? proposee
   const attente = proposee && attentes.get(proposee.id)
   const { enCours } = props
@@ -151,7 +154,7 @@ export function Accueil(props: {
               )
             )}
             <div className="seances" role="radiogroup" aria-label="Choisir une séance">
-              {donnees.modeles.map((m) => {
+              {modeles.map((m) => {
                 const derniere = donnees.passees.find((s) => s.modele === m.id)
                 const active = m.id === choisie.id
                 return (
@@ -163,6 +166,7 @@ export function Accueil(props: {
                     </span>
                     <span className="seance-info">
                       ~{dureeSeance(legere ? m.dureeLegere : m.duree)}
+                      {!legere && ` · ${nombreSeries(m)} séries`}
                       {derniere && ` · faite ${dateCourte(derniere.debut)} en ${dureeSeance(derniere.fin - derniere.debut)}`}
                     </span>
                     {active && (

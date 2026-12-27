@@ -68,6 +68,8 @@ export interface Bloc<E> {
   /** En secondes. */
   repos: number
   exercices: E[]
+  /** En séance : superset dont cet exercice a été séparé, machine prise, et sa place dedans. */
+  separeDe?: { bloc: string; rang: number }
 }
 
 /** Une séance du programme. */
@@ -146,6 +148,8 @@ export interface Seance {
 export interface Repos {
   /** Heure de fin. Le temps restant se calcule toujours à partir d'elle. */
   fin: number
+  /** Durée totale en ms, pour la barre d'avancement. */
+  duree?: number
   /** Temps restant au moment de la pause, null si le repos tourne. */
   pause: number | null
 }

@@ -142,7 +142,7 @@ export function Aide({ signaler }: { signaler: () => void }) {
 
         <h2>Fin du repos</h2>
         <p>
-          L’app bipe les 3 dernières secondes, puis l’écran entier clignote en jaune.{' '}
+          L’app bipe les 3 dernières secondes, puis l’écran entier clignote en orange vif.{' '}
           {iPhone
             ? 'En mode silencieux, l’iPhone coupe les bips : fie-toi au flash. Il n’y a pas de vibration, Safari ne la permet pas.'
             : 'Le téléphone vibre aussi, s’il le permet. Les bips suivent le volume du son multimédia, pas celui de la sonnerie.'}

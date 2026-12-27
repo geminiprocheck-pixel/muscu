@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { chauffeInadaptee } from '../calculs'
-import { Confirmer, Feuille, Icone, Saisie, SaisieNote } from '../composants'
+import { Confirmer, Feuille, Icone, Saisie, SaisieNote, Segments, useBase } from '../composants'
+import { db } from '../db'
 import {
   charge,
   chargeCourte,
@@ -16,6 +17,7 @@ import { ajouter, basculerPause, lancer, resteMs } from '../repos'
 import {
   basculerDouleur,
   blocAffiche,
+  blocDe,
   blocFini,
   type Cible,
   commence,
@@ -23,6 +25,7 @@ import {
   devalider,
   dureeRestante,
   etape,
+  etapeDe,
   masquerChauffe,
   MAXIMUM,
   noterSerie,
@@ -32,12 +35,17 @@ import {
   prochainBloc,
   regler,
   remplacer,
+  remplacerPar,
   repondreProgression,
   reporter,
+  reunir,
+  separer,
+  supersetOrigine,
   toutFini,
   valider,
 } from '../seance'
-import type { Bloc, Exercice, ExerciceSeance, SeanceEnCours, TypeCharge } from '../types'
+import type { Bloc, Exercice, ExerciceSeance, Seance, SeanceEnCours, TypeCharge } from '../types'
+import { ChoixExercice } from './ChoixExercice'
 
 interface Props {
   seance: SeanceEnCours
@@ -150,6 +158,7 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
             prochaine={prochaine}
             cible={cible}
             choisir={(c) => setChoix(memeCible(c, prochaine) ? null : c)}
+            suivante={etapeDe(bloc, x.prevu.id)}
             noter={() => setNoteDe(s.catalogue[x.exercice])}
             douleur={() => agir((y) => basculerDouleur(y, x.exercice))}
             afficherChauffe={() => agir((y) => masquerChauffe(y, x.prevu.id, false))}
@@ -244,15 +253,10 @@ export function EcranSeance({ seance: s, agir, maintenant, avis, sansRepos, note
           s={s}
           e={e}
           fermer={fermer}
-          choisir={(id) => {
+          faire={(f) => {
             setChoix(null)
             fermer()
-            agir((x) => remplacer(x, e.prevu.id, id))
-          }}
-          reporter={() => {
-            setChoix(null)
-            fermer()
-            agir(reporter)
+            agir(f)
           }}
         />
       )}
@@ -355,6 +359,8 @@ function Fiche(props: {
   prochaine: Cible | null
   cible: Cible | null
   choisir: (c: Cible) => void
+  /** Prochaine série de cet exercice, pour le commencer avant l'autre dans un superset. */
+  suivante: Cible | null
   noter: () => void
   douleur: () => void
   afficherChauffe: () => void
@@ -403,6 +409,11 @@ function Fiche(props: {
             aria-label={ex.note ? 'Modifier la note' : 'Ajouter une note'}
           >
             <Icone nom="crayon" />
+          </button>
+        )}
+        {!detail && props.suivante && (
+          <button className="discret" onClick={() => props.choisir(props.suivante!)}>
+            Faire celui-ci
           </button>
         )}
       </div>
@@ -473,7 +484,9 @@ function Fiche(props: {
               aria-label={`Série ${i + 1} : ${charge(x.charge, type)} × ${x.reps}${x.faite ? ', faite' : ''}`}
             >
               <b>{chargeCourte(x.charge, type)}</b>
-              <span>× {x.reps}</span>
+              <span>
+                {x.faite > 0 ? <Icone nom="coche" /> : '×'} {x.reps}
+              </span>
             </button>
           )
         })}
@@ -526,6 +539,11 @@ function ZoneRepos({ s, bloc, maintenant, agir }: Pick<Props, 'agir' | 'maintena
       <div className="chiffres" role="timer">
         <span>{mmss(Math.abs(reste))}</span>
       </div>
+      {!fini && r.duree && (
+        <div className="avancee" aria-hidden="true">
+          <i style={{ transform: `scaleX(${Math.min(1, (reste * 1000) / r.duree)})` }} />
+        </div>
+      )}
       <div className="trois">
         <button onClick={changer(-15)} disabled={fini}>
           −15 s
@@ -702,29 +720,78 @@ function SaisieSerie(props: {
   )
 }
 
+/** Quelle machine est prise, puis quoi faire à la place. */
 function MachinePrise(props: {
   s: SeanceEnCours
+  /** L'exercice en cours, choisi d'avance. */
   e: ExerciceSeance
   fermer: () => void
-  choisir: (exercice: string) => void
-  reporter: () => void
+  faire: (f: (s: SeanceEnCours) => SeanceEnCours) => void
 }) {
-  const { s, e } = props
+  const { s, faire } = props
+  const [prise, setPrise] = useState(props.e.prevu.id)
+  const [catalogue, setCatalogue] = useState(false)
+  const base = useBase(async () => ({
+    exercices: await db.exercices.toArray(),
+    historique: await db.seances.orderBy('debut').reverse().toArray(),
+  }))
+  const nom = (x: ExerciceSeance) => s.catalogue[x.exercice].nom
+  const bloc = blocDe(s, prise)
+  const aFaire = bloc.exercices.filter((x) => !x.retire && x.series.some((y) => !y.faite))
+  const e = bloc.exercices.find((x) => x.prevu.id === prise)!
+  const autres = aFaire.filter((x) => x !== e)
+  const origine = supersetOrigine(s, prise)
   const options = [{ exercice: e.prevu.exercice, charge: e.prevu.charge }, ...e.prevu.alternatives].filter(
     (a) => a.exercice !== e.exercice,
   )
-  const suivant = prochainBloc(reporter(s), reporter(s).bloc)
-  const apres = suivant !== s.bloc && s.blocs.find((b) => b.id === suivant)
+  const reporte = reporter(s)
+  const apres = reporte.bloc !== s.bloc && reporte.blocs.find((b) => b.id === reporte.bloc)
+
+  if (catalogue && base)
+    return (
+      <ChoixExercice
+        titre={`À la place de ${nom(e)}`}
+        exercices={base.exercices}
+        exclure={[e.exercice]}
+        fermer={props.fermer}
+        choisir={(x) => faire((y) => remplacerPar(y, prise, x, base.historique as Seance[]))}
+      />
+    )
+
   return (
-    <Feuille titre={`Remplacer : ${s.catalogue[e.exercice].nom}`} fermer={props.fermer}>
+    <Feuille titre={aFaire.length > 1 ? 'Quelle machine est prise ?' : `${nom(e)} : machine prise`} fermer={props.fermer}>
+      {aFaire.length > 1 && (
+        <Segments
+          nom="Machine prise"
+          valeur={prise}
+          options={aFaire.map((x): [string, string] => [x.prevu.id, nom(x)])}
+          choisir={setPrise}
+        />
+      )}
       <ul className="choix">
+        {origine && (
+          <li>
+            <button onClick={() => faire((x) => reunir(x, prise))}>
+              <b>La machine est libre</b>
+              <span>Reprendre en superset avec {origine.exercices.filter(visible).map(nom).join(' + ')}</span>
+            </button>
+          </li>
+        )}
+        {autres.length > 0 && (
+          <li>
+            <button onClick={() => faire((x) => separer(x, prise, Date.now()))}>
+              <b>Faire {nom(e)} après</b>
+              <span>{autres.map(nom).join(' + ')} continue seul, avec {dureeRepos(bloc.repos)} de repos</span>
+            </button>
+          </li>
+        )}
         {options.map((a) => {
           const ex = s.catalogue[a.exercice]
           const derniere = e.dernieres[a.exercice]
           return (
             <li key={a.exercice}>
-              <button onClick={() => props.choisir(a.exercice)}>
-                <b>{ex.nom}</b>
+              <button onClick={() => faire((x) => remplacer(x, prise, a.exercice))}>
+                <b>Remplacer par {ex.nom}</b>
                 <span>
                   {derniere
                     ? `Dernière fois : ${resume(derniere.series, ex.type)}`
@@ -736,13 +803,17 @@ function MachinePrise(props: {
             </li>
           )
         })}
+        <li>
+          <button onClick={() => setCatalogue(true)} disabled={!base}>
+            <b>Choisir un autre exercice</b>
+            <span>Tout le catalogue, ou un nouveau</span>
+          </button>
+        </li>
         {apres && (
           <li>
-            <button onClick={props.reporter}>
-              <b>Reporter à plus tard</b>
-              <span>
-                Faire d’abord : {apres.exercices.filter(visible).map((x) => s.catalogue[x.exercice].nom).join(' + ')}
-              </span>
+            <button onClick={() => faire(reporter)}>
+              <b>{autres.length ? 'Les deux sont prises : reporter' : 'Reporter à plus tard'}</b>
+              <span>Faire d’abord : {apres.exercices.filter(visible).map(nom).join(' + ')}</span>
             </button>
           </li>
         )}
